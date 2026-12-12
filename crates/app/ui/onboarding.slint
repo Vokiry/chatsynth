@@ -1,0 +1,240 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Card, PillButton, StyledInput, Badge } from "theme.slint";
+import { DeviceRow } from "types.slint";
+
+export component OnboardingOverlay inherits Rectangle {
+    in-out property <int> step: 0;
+    in-out property <string> channel_input;
+    in-out property <int> engine_index: 0; // 0 = Yandex, 1 = Local
+    in-out property <int> voice_mode_index: 1; // 0 = Single, 1 = Hash, 2 = Random
+    in property <[DeviceRow]> devices;
+    in-out property <string> selected_device;
+    in property <bool> has_virtual_cable;
+    in property <bool> is_linux;
+
+    callback refresh_devices();
+    callback test_audio();
+    callback open_vbcable_url();
+    callback create_linux_sink();
+    callback finish();
+
+    background: Theme.bg_root;
+
+    VerticalLayout {
+        alignment: center;
+        padding: 36px;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Card {
+                width: 620px;
+                VerticalLayout {
+                    padding: 28px;
+                    spacing: 20px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        VerticalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: "Добро пожаловать в ChatSynth";
+                                color: Theme.text_primary;
+                                font-size: 22px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "Быстрая настройка за 3 шага перед первым запуском";
+                                color: Theme.text_secondary;
+                                font-size: 13px;
+                            }
+                        }
+                        Badge {
+                            text: "Шаг " + (root.step + 1) + " из 3";
+                            badge_color: Theme.accent;
+                        }
+                    }
+
+                    // Step indicator bar
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for idx in [0, 1, 2]: Rectangle {
+                            height: 4px;
+                            border-radius: 2px;
+                            background: idx <= root.step ? Theme.accent : Theme.border;
+                            animate background { duration: 180ms; }
+                        }
+                    }
+
+                    if root.step == 0: VerticalLayout {
+                        spacing: 14px;
+                        Text {
+                            text: "1. К какому Twitch-каналу подключиться?";
+                            color: Theme.text_primary;
+                            font-size: 16px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: "Авторизация не требуется — программа читает публичный чат. Можно ввести ник или ссылку на канал.";
+                            color: Theme.text_secondary;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                        StyledInput {
+                            text <=> root.channel_input;
+                            placeholder: "Например: sewsnek или twitch.tv/sewsnek";
+                            accepted => {
+                                if root.channel_input != "" {
+                                    root.step = 1;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.step == 1: VerticalLayout {
+                        spacing: 14px;
+                        Text {
+                            text: "2. Выберите движок синтеза и режим голосов";
+                            color: Theme.text_primary;
+                            font-size: 16px;
+                            font-weight: 600;
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Card {
+                                card_bg: root.engine_index == 0 ? Theme.accent.with-alpha(0.16) : Theme.bg_elevated;
+                                card_border: root.engine_index == 0 ? Theme.accent : Theme.border;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.engine_index = 0; }
+                                }
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 6px;
+                                    Text { text: "YandexTTS (онлайн)"; color: Theme.text_primary; font-size: 14px; font-weight: 700; }
+                                    Text { text: "13 готовых русских голосов сразу из коробки. Требует интернет."; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
+                                }
+                            }
+                            Card {
+                                card_bg: root.engine_index == 1 ? Theme.accent.with-alpha(0.16) : Theme.bg_elevated;
+                                card_border: root.engine_index == 1 ? Theme.accent : Theme.border;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.engine_index = 1; }
+                                }
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 6px;
+                                    Text { text: "Локальный синтез"; color: Theme.text_primary; font-size: 14px; font-weight: 700; }
+                                    Text { text: "Офлайн на CPU (sherpa-onnx). Модели Piper/Kokoro скачиваются во вкладке «Библиотека»."; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
+                                }
+                            }
+                        }
+                        Text {
+                            text: "Как назначать голоса чаттерам:";
+                            color: Theme.text_secondary;
+                            font-size: 12.5px;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            PillButton { text: "Один голос"; active: root.voice_mode_index == 0; clicked => { root.voice_mode_index = 0; } }
+                            PillButton { text: "Хэш по нику"; active: root.voice_mode_index == 1; clicked => { root.voice_mode_index = 1; } }
+                            PillButton { text: "Случайный"; active: root.voice_mode_index == 2; clicked => { root.voice_mode_index = 2; } }
+                        }
+                    }
+
+                    if root.step == 2: VerticalLayout {
+                        spacing: 12px;
+                        Text {
+                            text: "3. Куда выводить синтезированный голос?";
+                            color: Theme.text_primary;
+                            font-size: 16px;
+                            font-weight: 600;
+                        }
+                        Card {
+                            card_bg: root.has_virtual_cable ? Theme.success.with-alpha(0.10) : Theme.warning.with-alpha(0.10);
+                            card_border: root.has_virtual_cable ? Theme.success.with-alpha(0.4) : Theme.warning.with-alpha(0.4);
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 6px;
+                                Text {
+                                    text: root.has_virtual_cable
+                                        ? "Виртуальный кабель обнаружен! Выберите его ниже."
+                                        : "Виртуальный кабель не найден (рекомендуется VB-Audio Virtual Cable).";
+                                    color: Theme.text_primary;
+                                    font-size: 12.5px;
+                                    font-weight: 600;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: "Альтернатива для OBS без кабеля: добавьте источник «Захват звука приложения» и выберите ChatSynth.";
+                                    color: Theme.text_secondary;
+                                    font-size: 11.5px;
+                                    wrap: word-wrap;
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    if !root.is_linux: PillButton { text: "Скачать VB-Cable"; clicked => { root.open_vbcable_url(); } }
+                                    if root.is_linux: PillButton { text: "Создать Linux sink"; clicked => { root.create_linux_sink(); } }
+                                    PillButton { text: "Обновить список"; clicked => { root.refresh_devices(); } }
+                                    PillButton { text: "Тест звука"; clicked => { root.test_audio(); } }
+                                }
+                            }
+                        }
+                        ScrollView {
+                            height: 150px;
+                            VerticalLayout {
+                                spacing: 6px;
+                                for dev in root.devices: Rectangle {
+                                    height: 34px;
+                                    border-radius: 8px;
+                                    background: root.selected_device == dev.name ? Theme.accent.with-alpha(0.20) : Theme.bg_elevated;
+                                    border-width: 1px;
+                                    border-color: root.selected_device == dev.name ? Theme.accent : Theme.border;
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.selected_device = dev.name; }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        alignment: space-between;
+                                        Text { text: dev.name; color: Theme.text_primary; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            if dev.is_virtual: Badge { text: "Виртуальный"; badge_color: Theme.success; y: 6px; }
+                                            if dev.is_default: Badge { text: "По умолчанию"; badge_color: Theme.info; y: 6px; }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Navigation footer
+                    HorizontalLayout {
+                        alignment: space-between;
+                        if root.step > 0: PillButton {
+                            text: "Назад";
+                            clicked => { root.step -= 1; }
+                        }
+                        if root.step == 0: Rectangle {}
+                        HorizontalLayout {
+                            spacing: 10px;
+                            if root.step < 2: PillButton {
+                                text: "Далее";
+                                primary: true;
+                                clicked => { root.step += 1; }
+                            }
+                            if root.step == 2: PillButton {
+                                text: "Начать работу";
+                                primary: true;
+                                clicked => { root.finish(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

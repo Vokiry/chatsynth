@@ -1,0 +1,227 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Card, PillButton, StyledInput, SectionHeader, ToggleSwitch, Badge } from "theme.slint";
+import { DeviceRow } from "types.slint";
+
+export component TabAudio inherits Rectangle {
+    in property <[DeviceRow]> devices;
+    in-out property <string> output_device;
+    in-out property <string> monitor_device;
+    in-out property <bool> monitor_enabled;
+    in-out property <float> volume: 0.9;
+    in-out property <float> monitor_volume: 0.7;
+    in property <bool> has_virtual_cable;
+    in property <bool> is_linux;
+
+    in-out property <bool> hotkeys_enabled: true;
+    in-out property <string> hk_skip: "Ctrl+Shift+F9";
+    in-out property <string> hk_pause: "Ctrl+Shift+F10";
+    in-out property <string> hk_panic: "Ctrl+Shift+F12";
+    in property <string> hotkeys_status;
+
+    callback refresh_devices();
+    callback select_output_device(string);
+    callback select_monitor_device(string);
+    callback audio_changed();
+    callback test_audio();
+    callback open_vbcable_url();
+    callback create_linux_sink();
+    callback apply_hotkeys();
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        VerticalLayout {
+            spacing: 14px;
+            padding-right: 8px;
+
+        // Virtual cable guide & primary output
+        Card {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    SectionHeader {
+                        title: "Основной аудиовыход (виртуальное устройство)";
+                        subtitle: "Сюда программа отдаёт синтезированную речь. Выберите CABLE Input, а в OBS/Discord — CABLE Output.";
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        PillButton { text: "Обновить"; clicked => { root.refresh_devices(); } }
+                        PillButton { text: "Тест звука"; primary: true; clicked => { root.test_audio(); } }
+                    }
+                }
+
+                Card {
+                    card_bg: root.has_virtual_cable ? Theme.success.with-alpha(0.08) : Theme.warning.with-alpha(0.08);
+                    card_border: root.has_virtual_cable ? Theme.success.with-alpha(0.35) : Theme.warning.with-alpha(0.35);
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: root.has_virtual_cable
+                                ? "Виртуальное аудиоустройство найдено!"
+                                : "Виртуальный кабель не обнаружен.";
+                            color: Theme.text_primary;
+                            font-size: 13px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "Windows: установите бесплатный VB-Audio Virtual Cable (1 раз, от администратора), перезагрузите ПК и выберите «CABLE Input». Без кабеля: в OBS добавьте источник «Захват звука приложения» и выберите ChatSynth.";
+                            color: Theme.text_secondary;
+                            font-size: 11.5px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            if !root.is_linux: PillButton { text: "Открыть сайт VB-Cable"; clicked => { root.open_vbcable_url(); } }
+                            if root.is_linux: PillButton { text: "Создать Linux null-sink"; clicked => { root.create_linux_sink(); } }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Громкость вывода: " + Math.round(root.volume * 100) + "%"; color: Theme.text_primary; font-size: 13px; vertical-alignment: center; width: 175px; }
+                    PillButton { text: "50%"; active: root.volume < 0.6; clicked => { root.volume = 0.5; root.audio_changed(); } }
+                    PillButton { text: "75%"; active: root.volume >= 0.7 && root.volume <= 0.8; clicked => { root.volume = 0.75; root.audio_changed(); } }
+                    PillButton { text: "90%"; active: root.volume > 0.85 && root.volume <= 0.95; clicked => { root.volume = 0.9; root.audio_changed(); } }
+                    PillButton { text: "100%"; active: root.volume > 0.96 && root.volume <= 1.05; clicked => { root.volume = 1.0; root.audio_changed(); } }
+                    PillButton { text: "125%"; active: root.volume > 1.1; clicked => { root.volume = 1.25; root.audio_changed(); } }
+                }
+
+                for dev in root.devices: Rectangle {
+                    height: 36px;
+                    border-radius: 8px;
+                    background: root.output_device == dev.name ? Theme.accent.with-alpha(0.20) : Theme.bg_elevated;
+                    border-width: 1px;
+                    border-color: root.output_device == dev.name ? Theme.accent : Theme.border;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.output_device = dev.name;
+                            root.select_output_device(dev.name);
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        alignment: space-between;
+                        Text { text: dev.name; color: Theme.text_primary; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            if dev.is_virtual: Badge { text: "Виртуальный кабель"; badge_color: Theme.success; y: 7px; }
+                            if dev.is_default: Badge { text: "По умолчанию"; badge_color: Theme.info; y: 7px; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Headphone monitoring
+        Card {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                SectionHeader {
+                    title: "Мониторинг в наушники";
+                    subtitle: "Позволяет стримеру слышать озвучку в своих наушниках параллельно с виртуальным кабелем.";
+                }
+
+                ToggleSwitch {
+                    checked <=> root.monitor_enabled;
+                    label: "Включить дублирование звука в наушники";
+                    toggled => { root.audio_changed(); }
+                }
+
+                if root.monitor_enabled: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Громкость наушников: " + Math.round(root.monitor_volume * 100) + "%"; color: Theme.text_primary; font-size: 13px; vertical-alignment: center; width: 195px; }
+                        PillButton { text: "40%"; active: root.monitor_volume < 0.5; clicked => { root.monitor_volume = 0.4; root.audio_changed(); } }
+                        PillButton { text: "70%"; active: root.monitor_volume >= 0.6 && root.monitor_volume <= 0.8; clicked => { root.monitor_volume = 0.7; root.audio_changed(); } }
+                        PillButton { text: "100%"; active: root.monitor_volume > 0.9; clicked => { root.monitor_volume = 1.0; root.audio_changed(); } }
+                    }
+                    for dev in root.devices: Rectangle {
+                        height: 34px;
+                        border-radius: 8px;
+                        background: root.monitor_device == dev.name ? Theme.info.with-alpha(0.18) : Theme.bg_elevated;
+                        border-width: 1px;
+                        border-color: root.monitor_device == dev.name ? Theme.info : Theme.border;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.monitor_device = dev.name;
+                                root.select_monitor_device(dev.name);
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            alignment: space-between;
+                            Text { text: dev.name; color: Theme.text_primary; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+                            if dev.is_default: Badge { text: "По умолчанию"; badge_color: Theme.info; y: 6px; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Global hotkeys
+        Card {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                SectionHeader {
+                    title: "Глобальные горячие клавиши";
+                    subtitle: "Работают поверх игр и любых окон (например: Ctrl+Shift+F9, Alt+F10).";
+                }
+
+                ToggleSwitch {
+                    checked <=> root.hotkeys_enabled;
+                    label: "Включить глобальные хоткеи";
+                    toggled => { root.apply_hotkeys(); }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text { text: "Пропустить текущее"; color: Theme.text_secondary; font-size: 12px; }
+                        StyledInput { text <=> root.hk_skip; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text { text: "Пауза / Продолжить"; color: Theme.text_secondary; font-size: 12px; }
+                        StyledInput { text <=> root.hk_pause; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text { text: "PANIC (стоп + очистка)"; color: Theme.text_secondary; font-size: 12px; }
+                        StyledInput { text <=> root.hk_panic; }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: root.hotkeys_status;
+                        color: Theme.text_secondary;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    PillButton {
+                        text: "Применить хоткеи";
+                        primary: true;
+                        clicked => { root.apply_hotkeys(); }
+                    }
+                }
+            }
+        }
+        }
+    }
+}

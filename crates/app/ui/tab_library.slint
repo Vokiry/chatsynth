@@ -1,0 +1,257 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Card, PillButton, StyledInput, SectionHeader, Badge } from "theme.slint";
+import { LocalModelRow, CatalogRow } from "types.slint";
+
+export component TabLibrary inherits Rectangle {
+    in property <[LocalModelRow]> local_models;
+    in property <[CatalogRow]> catalog;
+    in-out property <string> search_query;
+    in-out property <string> lang_filter: "all"; // "all", "ru", "multi", "en"
+    in property <bool> catalog_loading;
+    in property <bool> downloading;
+    in property <string> download_name;
+    in property <float> download_progress;
+    in-out property <bool> guide_expanded: true;
+
+    callback rescan_local();
+    callback open_voices_folder();
+    callback import_archive();
+    callback delete_model(string);
+    callback preview_model(string);
+    callback refresh_catalog();
+    callback filter_catalog(string, string);
+    callback download_model(string, string);
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        VerticalLayout {
+            spacing: 14px;
+            padding-right: 8px;
+
+        // Guide card for local models
+        Card {
+            card_bg: #151B2B;
+            card_border: Theme.info.with-alpha(0.35);
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Гайд: где искать локальные голоса и какие подходят";
+                        color: Theme.text_primary;
+                        font-size: 14.5px;
+                        font-weight: 700;
+                    }
+                    PillButton {
+                        text: root.guide_expanded ? "Свернуть" : "Показать";
+                        height: 26px;
+                        clicked => { root.guide_expanded = !root.guide_expanded; }
+                    }
+                }
+
+                if root.guide_expanded: VerticalLayout {
+                    spacing: 5px;
+                    Text {
+                        text: "1. Проще всего скачать модель прямо из каталога ниже (кнопка «Скачать» — всё распакуется автоматически).";
+                        color: Theme.text_secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "2. Источник моделей вручную: GitHub-релиз k2-fsa/sherpa-onnx (тег tts-models) — архивы .tar.bz2.";
+                        color: Theme.text_secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "3. Требования к папке модели: формат sherpa-onnx (Piper VITS, Kokoro или Matcha). Внутри папки должны быть файл .onnx, файл tokens.txt и папка espeak-ng-data/ (для Kokoro также voices.bin).";
+                        color: Theme.text_secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "4. Важно: сырые файлы .onnx + .onnx.json с HuggingFace Piper без встроенных метаданных sherpa-onnx не подойдут — берите сборки из каталога tts-models.";
+                        color: Theme.warning;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        // Installed models
+        Card {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    SectionHeader {
+                        title: "Установленные локальные модели";
+                        subtitle: "Готовые к работе на процессоре (CPU) без интернета.";
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        PillButton { text: "Обновить"; clicked => { root.rescan_local(); } }
+                        PillButton { text: "Папка голосов"; clicked => { root.open_voices_folder(); } }
+                        PillButton { text: "Импорт .tar.bz2"; primary: true; clicked => { root.import_archive(); } }
+                    }
+                }
+
+                if root.local_models.length == 0: Text {
+                    text: "Папка голосов пуста. Скачайте модель из каталога ниже (рекомендуем начать с vits-piper-ru_RU-irina-medium или denis).";
+                    color: Theme.text_muted;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+
+                for m in root.local_models: Rectangle {
+                    height: m.valid ? 44px : 58px;
+                    border-radius: 8px;
+                    background: Theme.bg_elevated;
+                    border-width: 1px;
+                    border-color: m.valid ? Theme.border : Theme.danger.with-alpha(0.5);
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: m.name; color: Theme.text_primary; font-size: 13px; font-weight: 700; }
+                                Badge { text: m.kind; badge_color: Theme.info; }
+                                if m.lang != "": Badge { text: m.lang; badge_color: Theme.accent; }
+                                Badge { text: m.speakers_count + " гол."; badge_color: Theme.success; }
+                            }
+                            if !m.valid: Text {
+                                text: "Ошибка: " + m.error_reason;
+                                color: Theme.danger;
+                                font-size: 11.5px;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            if m.valid: PillButton {
+                                text: "Прослушать";
+                                height: 28px;
+                                clicked => { root.preview_model(m.id); }
+                            }
+                            PillButton {
+                                text: "Удалить";
+                                height: 28px;
+                                clicked => { root.delete_model(m.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Download progress bar
+        if root.downloading: Card {
+            card_border: Theme.accent;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Загрузка и распаковка: " + root.download_name; color: Theme.text_primary; font-size: 13px; font-weight: 600; }
+                    Text { text: Math.round(root.download_progress * 100) + "%"; color: Theme.accent_hover; font-size: 13px; font-weight: 700; }
+                }
+                Rectangle {
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.bg_input;
+                    Rectangle {
+                        width: parent.width * Math.clamp(root.download_progress, 0.0, 1.0);
+                        height: 8px;
+                        border-radius: 4px;
+                        background: Theme.accent_gradient;
+                    }
+                }
+            }
+        }
+
+        // Online catalog
+        Card {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    SectionHeader {
+                        title: "Каталог моделей sherpa-onnx (tts-models)";
+                        subtitle: "Нажмите «Скачать», чтобы установить голос в один клик.";
+                    }
+                    PillButton {
+                        text: root.catalog_loading ? "Загрузка..." : "Обновить каталог";
+                        enabled: !root.catalog_loading;
+                        clicked => { root.refresh_catalog(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    StyledInput {
+                        horizontal-stretch: 1;
+                        text <=> root.search_query;
+                        placeholder: "Поиск модели (например: irina, denis, kokoro, en_US)...";
+                        edited(val) => { root.filter_catalog(val, root.lang_filter); }
+                    }
+                    PillButton { text: "Все"; active: root.lang_filter == "all"; clicked => { root.lang_filter = "all"; root.filter_catalog(root.search_query, "all"); } }
+                    PillButton { text: "RU"; active: root.lang_filter == "ru"; clicked => { root.lang_filter = "ru"; root.filter_catalog(root.search_query, "ru"); } }
+                    PillButton { text: "Multi"; active: root.lang_filter == "multi"; clicked => { root.lang_filter = "multi"; root.filter_catalog(root.search_query, "multi"); } }
+                    PillButton { text: "EN"; active: root.lang_filter == "en"; clicked => { root.lang_filter = "en"; root.filter_catalog(root.search_query, "en"); } }
+                }
+
+                for entry in root.catalog: Rectangle {
+                    height: 52px;
+                    border-radius: 8px;
+                    background: Theme.bg_elevated;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: entry.name; color: Theme.text_primary; font-size: 13px; font-weight: 600; }
+                                Badge { text: entry.kind_label; badge_color: Theme.info; }
+                                Badge { text: entry.lang_code; badge_color: Theme.accent; }
+                                Text { text: entry.size_label; color: Theme.text_muted; font-size: 11.5px; vertical-alignment: center; }
+                            }
+                            Text {
+                                text: entry.license_note;
+                                color: Theme.text_muted;
+                                font-size: 11px;
+                            }
+                        }
+
+                        PillButton {
+                            text: entry.installed ? "Установлено" : "Скачать";
+                            primary: !entry.installed;
+                            enabled: !entry.installed && !root.downloading;
+                            y: 9px;
+                            clicked => { root.download_model(entry.url, entry.filename); }
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+}

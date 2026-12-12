@@ -1,0 +1,51 @@
+export struct FeedEntry {
+    msg_id: string,
+    user: string,
+    login: string,
+    text: string,
+    voice_label: string,
+    status_kind: int, // 0=queued, 1=speaking, 2=spoken, 3=filtered, 4=cancelled, 5=error
+    status_label: string,
+    reward_id: string,
+}
+
+export struct VoiceRow {
+    id: string,
+    label: string,
+    lang: string,
+    enabled: bool,
+    is_single: bool,
+}
+
+export struct OverrideRow {
+    login: string,
+    voice_id: string,
+    voice_label: string,
+}
+
+export struct LocalModelRow {
+    id: string,
+    name: string,
+    kind: string,
+    lang: string,
+    speakers_count: int,
+    valid: bool,
+    error_reason: string,
+}
+
+export struct CatalogRow {
+    name: string,
+    filename: string,
+    url: string,
+    size_label: string,
+    lang_code: string,
+    kind_label: string,
+    license_note: string,
+    installed: bool,
+}
+
+export struct DeviceRow {
+    name: string,
+    is_default: bool,
+    is_virtual: bool,
+}

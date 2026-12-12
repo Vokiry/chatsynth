@@ -1,0 +1,81 @@
+import { Theme, Card, Badge, PillButton } from "theme.slint";
+
+export component TabAbout inherits VerticalLayout {
+    callback open_url(string);
+
+    spacing: 14px;
+
+    Card {
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: "ChatSynth";
+                    color: Theme.text_primary;
+                    font-size: 24px;
+                    font-weight: 800;
+                }
+                Badge {
+                    text: "v0.1.0";
+                    badge_color: Theme.accent;
+                    y: 4px;
+                }
+            }
+
+            Text {
+                text: "Лёгкая нативная читалка Twitch-чата на Rust с выводом озвучки в виртуальное аудиоустройство (VB-Cable) и параллельным мониторингом в наушники.";
+                color: Theme.text_secondary;
+                font-size: 13.5px;
+                wrap: word-wrap;
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: "Создано для sewsnek";
+                    color: Theme.accent_hover;
+                    font-size: 14px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: "Made with Slint";
+                    color: Theme.text_secondary;
+                    font-size: 13px;
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: "Используемые компоненты:";
+                    color: Theme.text_primary;
+                    font-size: 13px;
+                    font-weight: 700;
+                }
+                Text { text: "• Twitch IRC over WebSocket (анонимное чтение + теги бейджей, наград, эмоутов и модерации)"; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
+                Text { text: "• YandexTTS (неофициальный протокол uniproxy + встроенный pure-Rust декодер Ogg/Opus)"; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
+                Text { text: "• Локальный синтез: sherpa-onnx (модели Piper VITS, Kokoro, Matcha на CPU)"; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
+                Text { text: "• Очистка эмоутов: Twitch, 7TV, BTTV, FrankerFaceZ"; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                PillButton {
+                    text: "Модели sherpa-onnx (GitHub)";
+                    clicked => { root.open_url("https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"); }
+                }
+                PillButton {
+                    text: "VB-Audio Virtual Cable";
+                    clicked => { root.open_url("https://vb-audio.com/Cable/"); }
+                }
+            }
+        }
+    }
+}

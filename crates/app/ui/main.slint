@@ -1,0 +1,487 @@
+import { Theme, NavItem, Card, PillButton, Badge } from "theme.slint";
+import { FeedEntry, VoiceRow, OverrideRow, LocalModelRow, CatalogRow, DeviceRow } from "types.slint";
+import { OnboardingOverlay } from "onboarding.slint";
+import { TabChat } from "tab_chat.slint";
+import { TabVoices } from "tab_voices.slint";
+import { TabLibrary } from "tab_library.slint";
+import { TabSafety } from "tab_safety.slint";
+import { TabAudio } from "tab_audio.slint";
+import { TabAbout } from "tab_about.slint";
+
+export { FeedEntry, VoiceRow, OverrideRow, LocalModelRow, CatalogRow, DeviceRow }
+
+export component AppWindow inherits Window {
+    title: "ChatSynth — Читалка чата Twitch";
+    min-width: 960px;
+    min-height: 640px;
+    preferred-width: 1120px;
+    preferred-height: 740px;
+    background: Theme.bg_root;
+
+    in-out property <bool> onboarding_done: false;
+    in-out property <int> active_tab: 0;
+    in-out property <string> banner_text: "";
+    in-out property <bool> banner_is_error: false;
+
+    // Twitch & playback state
+    in-out property <string> channel_input;
+    in property <bool> connected;
+    in property <string> status_detail: "Ожидание подключения";
+    in property <bool> paused;
+    in property <int> queue_size;
+    in-out property <bool> only_channel_points;
+    in-out property <bool> show_filtered: true;
+    in property <bool> is_speaking;
+    in property <string> now_user;
+    in property <string> now_text;
+    in property <string> now_voice;
+    in property <[FeedEntry]> feed;
+
+    // Voices state
+    in-out property <int> engine_index: 0;
+    in-out property <int> voice_mode_index: 1;
+    in-out property <string> yandex_emotion: "neutral";
+    in-out property <float> speed: 1.0;
+    in-out property <bool> dual_language: false;
+    in-out property <string> ru_single_voice;
+    in-out property <string> en_single_voice;
+    in property <[VoiceRow]> voices;
+    in property <[OverrideRow]> overrides;
+    in-out property <string> override_login;
+    in-out property <int> override_voice_idx: 0;
+
+    // Library state
+    in property <[LocalModelRow]> local_models;
+    in property <[CatalogRow]> catalog;
+    in-out property <string> search_query;
+    in-out property <string> lang_filter: "all";
+    in property <bool> catalog_loading;
+    in property <bool> downloading;
+    in property <string> download_name;
+    in property <float> download_progress;
+
+    // Safety state
+    in-out property <int> delay_secs: 4;
+    in-out property <bool> react_clearmsg: true;
+    in-out property <bool> react_clearchat: true;
+    in-out property <string> only_reward_id;
+    in-out property <bool> capturing_reward;
+    in-out property <int> access_level_idx: 0;
+    in-out property <int> min_bits: 0;
+    in-out property <bool> only_highlighted: false;
+    in-out property <bool> skip_first_msg: false;
+    in-out property <int> banned_action_idx: 0;
+    in-out property <bool> check_nicknames: true;
+    in property <[string]> banned_words;
+    in-out property <bool> replace_urls: true;
+    in-out property <bool> strip_twitch_emotes: true;
+    in-out property <bool> strip_third_party_emotes: true;
+    in-out property <bool> skip_commands: true;
+    in-out property <bool> strip_leading_mention: true;
+    in-out property <bool> strip_zalgo: true;
+    in-out property <bool> compress_repeats: true;
+    in-out property <bool> speak_username: true;
+    in-out property <string> username_template: "{user} говорит: {text}";
+    in-out property <int> user_cooldown_secs: 5;
+    in-out property <int> duplicate_window_secs: 30;
+    in-out property <int> max_queue_len: 20;
+    in-out property <int> overflow_idx: 0;
+    in-out property <int> max_msgs_per_min: 30;
+    in-out property <int> max_chars: 250;
+    in property <[string]> blacklist_users;
+    in property <[string]> whitelist_users;
+
+    // Audio & Hotkeys state
+    in property <[DeviceRow]> devices;
+    in-out property <string> output_device;
+    in-out property <string> monitor_device;
+    in-out property <bool> monitor_enabled;
+    in-out property <float> volume: 0.9;
+    in-out property <float> monitor_volume: 0.7;
+    in property <bool> has_virtual_cable;
+    in property <bool> is_linux;
+    in-out property <bool> hotkeys_enabled: true;
+    in-out property <string> hk_skip: "Ctrl+Shift+F9";
+    in-out property <string> hk_pause: "Ctrl+Shift+F10";
+    in-out property <string> hk_panic: "Ctrl+Shift+F12";
+    in property <string> hotkeys_status;
+
+    // Callbacks
+    callback onboarding_finished();
+    callback apply_channel(string);
+    callback set_channel_points_mode(bool);
+    callback toggle_pause();
+    callback skip_current();
+    callback clear_queue();
+    callback panic();
+    callback ban_user(string);
+    callback engine_changed(int);
+    callback mode_changed(int);
+    callback speed_changed(float);
+    callback emotion_changed(string);
+    callback dual_language_changed(bool);
+    callback set_single_voice(string);
+    callback set_ru_single_voice(string);
+    callback set_en_single_voice(string);
+    callback toggle_voice_in_pool(string, bool);
+    callback preview_voice(string, string);
+    callback add_override(string, string);
+    callback remove_override(string);
+
+    callback rescan_local();
+    callback open_voices_folder();
+    callback import_archive();
+    callback delete_model(string);
+    callback preview_model(string);
+    callback refresh_catalog();
+    callback filter_catalog(string, string);
+    callback download_model(string, string);
+
+    callback safety_changed();
+    callback toggle_capture_reward();
+    callback clear_reward_id();
+    callback add_banned_word(string);
+    callback remove_banned_word(int);
+    callback add_blacklist_user(string);
+    callback remove_blacklist_user(int);
+    callback add_whitelist_user(string);
+    callback remove_whitelist_user(int);
+
+    callback refresh_devices();
+    callback select_output_device(string);
+    callback select_monitor_device(string);
+    callback audio_changed();
+    callback test_audio();
+    callback open_vbcable_url();
+    callback create_linux_sink();
+    callback apply_hotkeys();
+    callback open_url(string);
+
+    HorizontalLayout {
+        // Sidebar
+        Rectangle {
+            width: 224px;
+            background: Theme.bg_sidebar;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+
+                // App brand
+                VerticalLayout {
+                    padding-left: 6px;
+                    padding-top: 4px;
+                    padding-bottom: 10px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            width: 10px;
+                            height: 24px;
+                            border-radius: 5px;
+                            background: Theme.accent_gradient;
+                        }
+                        Text {
+                            text: "ChatSynth";
+                            color: Theme.text_primary;
+                            font-size: 19px;
+                            font-weight: 800;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            y: 4px;
+                            border-radius: 4px;
+                            background: root.connected ? Theme.success : Theme.warning;
+                        }
+                        Text {
+                            text: root.connected ? ("#" + root.channel_input) : "Отключено";
+                            color: Theme.text_secondary;
+                            font-size: 12px;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                NavItem {
+                    label: "Чат";
+                    badge_text: root.queue_size > 0 ? ("" + root.queue_size) : "";
+                    selected: root.active_tab == 0;
+                    clicked => { root.active_tab = 0; }
+                }
+                NavItem {
+                    label: "Голоса";
+                    selected: root.active_tab == 1;
+                    clicked => { root.active_tab = 1; }
+                }
+                NavItem {
+                    label: "Библиотека";
+                    selected: root.active_tab == 2;
+                    clicked => { root.active_tab = 2; }
+                }
+                NavItem {
+                    label: "Безопасность";
+                    selected: root.active_tab == 3;
+                    clicked => { root.active_tab = 3; }
+                }
+                NavItem {
+                    label: "Аудио и хоткеи";
+                    selected: root.active_tab == 4;
+                    clicked => { root.active_tab = 4; }
+                }
+                NavItem {
+                    label: "О программе";
+                    selected: root.active_tab == 5;
+                    clicked => { root.active_tab = 5; }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // Quick engine badge in sidebar
+                Card {
+                    card_bg: Theme.bg_elevated;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 4px;
+                        Text { text: "Активный движок"; color: Theme.text_muted; font-size: 11px; }
+                        Text {
+                            text: root.engine_index == 0 ? "YandexTTS" : "Локальный (sherpa-onnx)";
+                            color: Theme.text_primary;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                        if root.only_channel_points: Badge {
+                            text: "Только баллы канала";
+                            badge_color: Theme.warning;
+                        }
+                    }
+                }
+
+                // Subtle dedication at bottom of sidebar (without heart)
+                Rectangle {
+                    height: 24px;
+                    background: transparent;
+                    ta_sewsnek := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.active_tab = 5; }
+                    }
+                    Text {
+                        text: "for sewsnek";
+                        color: ta_sewsnek.has-hover ? Theme.accent_hover : Theme.text_secondary;
+                        opacity: ta_sewsnek.has-hover ? 0.95 : 0.42;
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        animate opacity { duration: 150ms; }
+                    }
+                }
+            }
+        }
+
+        // Main content area
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 18px;
+            spacing: 12px;
+
+            if root.banner_text != "": Card {
+                card_bg: root.banner_is_error ? Theme.danger.with-alpha(0.14) : Theme.info.with-alpha(0.14);
+                card_border: root.banner_is_error ? Theme.danger : Theme.info;
+                HorizontalLayout {
+                    padding: 10px;
+                    alignment: space-between;
+                    Text {
+                        text: root.banner_text;
+                        color: Theme.text_primary;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                    PillButton {
+                        text: "Скрыть";
+                        height: 26px;
+                        clicked => { root.banner_text = ""; }
+                    }
+                }
+            }
+
+            if root.active_tab == 0: TabChat {
+                vertical-stretch: 1;
+                channel_input <=> root.channel_input;
+                connected: root.connected;
+                status_detail: root.status_detail;
+                paused: root.paused;
+                queue_size: root.queue_size;
+                only_channel_points <=> root.only_channel_points;
+                show_filtered <=> root.show_filtered;
+                is_speaking: root.is_speaking;
+                now_user: root.now_user;
+                now_text: root.now_text;
+                now_voice: root.now_voice;
+                feed: root.feed;
+
+                apply_channel(ch) => { root.apply_channel(ch); }
+                set_channel_points_mode(on) => { root.set_channel_points_mode(on); }
+                toggle_pause => { root.toggle_pause(); }
+                skip_current => { root.skip_current(); }
+                clear_queue => { root.clear_queue(); }
+                panic => { root.panic(); }
+                ban_user(u) => { root.ban_user(u); }
+                jump_assign_voice(login) => {
+                    root.override_login = login;
+                    root.active_tab = 1;
+                }
+            }
+
+            if root.active_tab == 1: TabVoices {
+                vertical-stretch: 1;
+                engine_index <=> root.engine_index;
+                voice_mode_index <=> root.voice_mode_index;
+                yandex_emotion <=> root.yandex_emotion;
+                speed <=> root.speed;
+                dual_language <=> root.dual_language;
+                ru_single_voice <=> root.ru_single_voice;
+                en_single_voice <=> root.en_single_voice;
+                voices: root.voices;
+                overrides: root.overrides;
+                override_login <=> root.override_login;
+                override_voice_idx <=> root.override_voice_idx;
+
+                engine_changed(i) => { root.engine_changed(i); }
+                mode_changed(i) => { root.mode_changed(i); }
+                speed_changed(s) => { root.speed_changed(s); }
+                emotion_changed(e) => { root.emotion_changed(e); }
+                dual_language_changed(d) => { root.dual_language_changed(d); }
+                set_single_voice(id) => { root.set_single_voice(id); }
+                set_ru_single_voice(id) => { root.set_ru_single_voice(id); }
+                set_en_single_voice(id) => { root.set_en_single_voice(id); }
+                toggle_voice_in_pool(id, en) => { root.toggle_voice_in_pool(id, en); }
+                preview_voice(id, txt) => { root.preview_voice(id, txt); }
+                add_override(u, vid) => { root.add_override(u, vid); }
+                remove_override(u) => { root.remove_override(u); }
+            }
+
+            if root.active_tab == 2: TabLibrary {
+                vertical-stretch: 1;
+                local_models: root.local_models;
+                catalog: root.catalog;
+                search_query <=> root.search_query;
+                lang_filter <=> root.lang_filter;
+                catalog_loading: root.catalog_loading;
+                downloading: root.downloading;
+                download_name: root.download_name;
+                download_progress: root.download_progress;
+
+                rescan_local => { root.rescan_local(); }
+                open_voices_folder => { root.open_voices_folder(); }
+                import_archive => { root.import_archive(); }
+                delete_model(id) => { root.delete_model(id); }
+                preview_model(id) => { root.preview_model(id); }
+                refresh_catalog => { root.refresh_catalog(); }
+                filter_catalog(q, l) => { root.filter_catalog(q, l); }
+                download_model(u, f) => { root.download_model(u, f); }
+            }
+
+            if root.active_tab == 3: TabSafety {
+                vertical-stretch: 1;
+                delay_secs <=> root.delay_secs;
+                react_clearmsg <=> root.react_clearmsg;
+                react_clearchat <=> root.react_clearchat;
+                only_channel_points <=> root.only_channel_points;
+                only_reward_id <=> root.only_reward_id;
+                capturing_reward <=> root.capturing_reward;
+                access_level_idx <=> root.access_level_idx;
+                min_bits <=> root.min_bits;
+                only_highlighted <=> root.only_highlighted;
+                skip_first_msg <=> root.skip_first_msg;
+                banned_action_idx <=> root.banned_action_idx;
+                check_nicknames <=> root.check_nicknames;
+                banned_words: root.banned_words;
+                replace_urls <=> root.replace_urls;
+                strip_twitch_emotes <=> root.strip_twitch_emotes;
+                strip_third_party_emotes <=> root.strip_third_party_emotes;
+                skip_commands <=> root.skip_commands;
+                strip_leading_mention <=> root.strip_leading_mention;
+                strip_zalgo <=> root.strip_zalgo;
+                compress_repeats <=> root.compress_repeats;
+                speak_username <=> root.speak_username;
+                username_template <=> root.username_template;
+                user_cooldown_secs <=> root.user_cooldown_secs;
+                duplicate_window_secs <=> root.duplicate_window_secs;
+                max_queue_len <=> root.max_queue_len;
+                overflow_idx <=> root.overflow_idx;
+                max_msgs_per_min <=> root.max_msgs_per_min;
+                max_chars <=> root.max_chars;
+                blacklist_users: root.blacklist_users;
+                whitelist_users: root.whitelist_users;
+
+                changed => { root.safety_changed(); }
+                toggle_capture_reward => { root.toggle_capture_reward(); }
+                clear_reward_id => { root.clear_reward_id(); }
+                add_banned_word(w) => { root.add_banned_word(w); }
+                remove_banned_word(i) => { root.remove_banned_word(i); }
+                add_blacklist_user(u) => { root.add_blacklist_user(u); }
+                remove_blacklist_user(i) => { root.remove_blacklist_user(i); }
+                add_whitelist_user(u) => { root.add_whitelist_user(u); }
+                remove_whitelist_user(i) => { root.remove_whitelist_user(i); }
+            }
+
+            if root.active_tab == 4: TabAudio {
+                vertical-stretch: 1;
+                devices: root.devices;
+                output_device <=> root.output_device;
+                monitor_device <=> root.monitor_device;
+                monitor_enabled <=> root.monitor_enabled;
+                volume <=> root.volume;
+                monitor_volume <=> root.monitor_volume;
+                has_virtual_cable: root.has_virtual_cable;
+                is_linux: root.is_linux;
+                hotkeys_enabled <=> root.hotkeys_enabled;
+                hk_skip <=> root.hk_skip;
+                hk_pause <=> root.hk_pause;
+                hk_panic <=> root.hk_panic;
+                hotkeys_status: root.hotkeys_status;
+
+                refresh_devices => { root.refresh_devices(); }
+                select_output_device(n) => { root.select_output_device(n); }
+                select_monitor_device(n) => { root.select_monitor_device(n); }
+                audio_changed => { root.audio_changed(); }
+                test_audio => { root.test_audio(); }
+                open_vbcable_url => { root.open_vbcable_url(); }
+                create_linux_sink => { root.create_linux_sink(); }
+                apply_hotkeys => { root.apply_hotkeys(); }
+            }
+
+            if root.active_tab == 5: TabAbout {
+                vertical-stretch: 1;
+                open_url(u) => { root.open_url(u); }
+            }
+        }
+    }
+
+    if !root.onboarding_done: OnboardingOverlay {
+        width: 100%;
+        height: 100%;
+        channel_input <=> root.channel_input;
+        engine_index <=> root.engine_index;
+        voice_mode_index <=> root.voice_mode_index;
+        devices: root.devices;
+        selected_device <=> root.output_device;
+        has_virtual_cable: root.has_virtual_cable;
+        is_linux: root.is_linux;
+
+        refresh_devices => { root.refresh_devices(); }
+        test_audio => { root.test_audio(); }
+        open_vbcable_url => { root.open_vbcable_url(); }
+        create_linux_sink => { root.create_linux_sink(); }
+        finish => {
+            root.onboarding_done = true;
+            root.onboarding_finished();
+        }
+    }
+}

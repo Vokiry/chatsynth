@@ -1,0 +1,344 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Card, PillButton, StyledInput, SectionHeader, ToggleSwitch, Badge } from "theme.slint";
+import { VoiceRow, OverrideRow } from "types.slint";
+
+export component TabVoices inherits Rectangle {
+    in-out property <int> engine_index; // 0=Yandex, 1=Local
+    in-out property <int> voice_mode_index; // 0=Single, 1=Hash, 2=Random
+    in-out property <string> yandex_emotion: "neutral";
+    in-out property <float> speed: 1.0;
+    in-out property <bool> dual_language;
+    in-out property <string> ru_single_voice;
+    in-out property <string> en_single_voice;
+
+    in property <[VoiceRow]> voices;
+    in property <[OverrideRow]> overrides;
+
+    in-out property <string> override_login;
+    in-out property <int> override_voice_idx: 0;
+    in-out property <string> preview_text: "Привет! Это проверка синтеза голоса для чата.";
+
+    callback engine_changed(int);
+    callback mode_changed(int);
+    callback speed_changed(float);
+    callback emotion_changed(string);
+    callback dual_language_changed(bool);
+    callback set_single_voice(string);
+    callback set_ru_single_voice(string);
+    callback set_en_single_voice(string);
+    callback toggle_voice_in_pool(string, bool);
+    callback preview_voice(string, string);
+    callback add_override(string, string);
+    callback remove_override(string);
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        VerticalLayout {
+            spacing: 14px;
+            padding-right: 8px;
+
+        // Engine & Mode selection
+        Card {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 14px;
+                SectionHeader {
+                    title: "Движок синтеза и режим голосов";
+                    subtitle: "Выберите источник синтеза речи и правило назначения голоса каждому зрителю.";
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    PillButton {
+                        text: "YandexTTS (онлайн, 13 голосов)";
+                        active: root.engine_index == 0;
+                        clicked => {
+                            root.engine_index = 0;
+                            root.engine_changed(0);
+                        }
+                    }
+                    PillButton {
+                        text: "Локальный синтез (sherpa-onnx)";
+                        active: root.engine_index == 1;
+                        clicked => {
+                            root.engine_index = 1;
+                            root.engine_changed(1);
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    PillButton {
+                        text: "1. Один выбранный голос";
+                        active: root.voice_mode_index == 0;
+                        clicked => {
+                            root.voice_mode_index = 0;
+                            root.mode_changed(0);
+                        }
+                    }
+                    PillButton {
+                        text: "2. По хэшу ника (стабильно)";
+                        active: root.voice_mode_index == 1;
+                        clicked => {
+                            root.voice_mode_index = 1;
+                            root.mode_changed(1);
+                        }
+                    }
+                    PillButton {
+                        text: "3. Случайный на сообщение";
+                        active: root.voice_mode_index == 2;
+                        clicked => {
+                            root.voice_mode_index = 2;
+                            root.mode_changed(2);
+                        }
+                    }
+                }
+
+                // Speed & Emotion / Dual-language
+                HorizontalLayout {
+                    spacing: 14px;
+                    Text {
+                        text: "Скорость: " + Math.round(root.speed * 100) + "%";
+                        color: Theme.text_primary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        width: 120px;
+                    }
+                    PillButton { text: "0.8x"; active: root.speed < 0.85; clicked => { root.speed = 0.8; root.speed_changed(0.8); } }
+                    PillButton { text: "1.0x"; active: root.speed >= 0.95 && root.speed <= 1.05; clicked => { root.speed = 1.0; root.speed_changed(1.0); } }
+                    PillButton { text: "1.15x"; active: root.speed > 1.1 && root.speed < 1.22; clicked => { root.speed = 1.15; root.speed_changed(1.15); } }
+                    PillButton { text: "1.3x"; active: root.speed >= 1.25; clicked => { root.speed = 1.3; root.speed_changed(1.3); } }
+                }
+
+                if root.engine_index == 0: HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Эмоция:"; color: Theme.text_secondary; font-size: 13px; vertical-alignment: center; }
+                    PillButton { text: "Нейтральная"; active: root.yandex_emotion == "neutral"; clicked => { root.yandex_emotion = "neutral"; root.emotion_changed("neutral"); } }
+                    PillButton { text: "Добрая"; active: root.yandex_emotion == "good"; clicked => { root.yandex_emotion = "good"; root.emotion_changed("good"); } }
+                    PillButton { text: "Злая"; active: root.yandex_emotion == "evil"; clicked => { root.yandex_emotion = "evil"; root.emotion_changed("evil"); } }
+                }
+
+                if root.engine_index == 1: ToggleSwitch {
+                    checked <=> root.dual_language;
+                    label: "Языковая пара RU + EN для смешанного чата";
+                    description: "Если включено, кириллица и латиница внутри сообщения озвучиваются подходящими RU и EN моделями.";
+                    toggled(val) => { root.dual_language_changed(val); }
+                }
+            }
+        }
+
+        // Voices list & pool
+        Card {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                SectionHeader {
+                    title: root.engine_index == 0 ? "Голоса YandexTTS" : "Установленные локальные голоса";
+                    subtitle: "Отметьте галочками голоса, которые участвуют в режимах «Хэш» и «Случайный».";
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Фраза теста:"; color: Theme.text_secondary; font-size: 12.5px; vertical-alignment: center; }
+                    StyledInput {
+                        horizontal-stretch: 1;
+                        text <=> root.preview_text;
+                        placeholder: "Текст для прослушивания голосов";
+                    }
+                }
+
+                if root.voices.length == 0: Text {
+                    text: "Нет установленных локальных голосов. Скачайте модель во вкладке «Библиотека».";
+                    color: Theme.warning;
+                    font-size: 13px;
+                }
+
+                for v[idx] in root.voices: Rectangle {
+                    height: 40px;
+                    border-radius: 8px;
+                    background: v.is_single ? Theme.accent.with-alpha(0.14) : Theme.bg_elevated;
+                    border-width: 1px;
+                    border-color: v.is_single ? Theme.accent : Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            // Pool checkbox
+                            Rectangle {
+                                width: 20px;
+                                height: 20px;
+                                y: 10px;
+                                border-radius: 5px;
+                                background: v.enabled ? Theme.accent : Theme.bg_input;
+                                border-width: 1px;
+                                border-color: v.enabled ? Theme.accent_hover : Theme.border_light;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toggle_voice_in_pool(v.id, !v.enabled); }
+                                }
+                                Text {
+                                    text: v.enabled ? "✓" : "";
+                                    color: #FFFFFF;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Text {
+                                text: v.label;
+                                color: Theme.text_primary;
+                                font-size: 13px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            if v.lang != "": Badge {
+                                text: v.lang;
+                                badge_color: Theme.info;
+                                y: 9px;
+                            }
+                            if v.is_single: Badge {
+                                text: "Основной";
+                                badge_color: Theme.success;
+                                y: 9px;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            if root.engine_index == 1 && root.dual_language: PillButton {
+                                text: root.ru_single_voice == v.id ? "RU ✓" : "Для RU";
+                                height: 28px;
+                                active: root.ru_single_voice == v.id;
+                                clicked => { root.set_ru_single_voice(v.id); }
+                            }
+                            if root.engine_index == 1 && root.dual_language: PillButton {
+                                text: root.en_single_voice == v.id ? "EN ✓" : "Для EN";
+                                height: 28px;
+                                active: root.en_single_voice == v.id;
+                                clicked => { root.set_en_single_voice(v.id); }
+                            }
+                            PillButton {
+                                text: v.is_single ? "Выбран" : "Сделать основным";
+                                height: 28px;
+                                active: v.is_single;
+                                clicked => { root.set_single_voice(v.id); }
+                            }
+                            PillButton {
+                                text: "Тест";
+                                height: 28px;
+                                clicked => { root.preview_voice(v.id, root.preview_text); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Manual per-chatter overrides
+        Card {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                SectionHeader {
+                    title: "Личные голоса для чаттеров (приоритет над хэшем)";
+                    subtitle: "Назначенный голос работает в режиме «По хэшу ника». Привязки для Yandex и локального движка хранятся отдельно.";
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    StyledInput {
+                        width: 210px;
+                        text <=> root.override_login;
+                        placeholder: "Ник чаттера (login)";
+                    }
+                    if root.voices.length > 0: HorizontalLayout {
+                        spacing: 6px;
+                        PillButton {
+                            text: "<";
+                            width: 34px;
+                            clicked => {
+                                root.override_voice_idx = Math.mod(root.override_voice_idx + root.voices.length - 1, root.voices.length);
+                            }
+                        }
+                        Rectangle {
+                            width: 220px;
+                            height: 34px;
+                            border-radius: 8px;
+                            background: Theme.bg_input;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            Text {
+                                text: root.voices[Math.min(root.override_voice_idx, root.voices.length - 1)].label;
+                                color: Theme.text_primary;
+                                font-size: 12.5px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        PillButton {
+                            text: ">";
+                            width: 34px;
+                            clicked => {
+                                root.override_voice_idx = Math.mod(root.override_voice_idx + 1, root.voices.length);
+                            }
+                        }
+                        PillButton {
+                            text: "Назначить";
+                            primary: true;
+                            clicked => {
+                                if root.override_login != "" {
+                                    root.add_override(
+                                        root.override_login,
+                                        root.voices[Math.min(root.override_voice_idx, root.voices.length - 1)].id
+                                    );
+                                    root.override_login = "";
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.overrides.length == 0: Text {
+                    text: "Пока нет ручных назначений.";
+                    color: Theme.text_muted;
+                    font-size: 12px;
+                }
+
+                for ov in root.overrides: Rectangle {
+                    height: 36px;
+                    border-radius: 8px;
+                    background: Theme.bg_elevated;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 8px;
+                        alignment: space-between;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: ov.login; color: Theme.accent_hover; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                            Text { text: "→"; color: Theme.text_muted; font-size: 13px; vertical-alignment: center; }
+                            Text { text: ov.voice_label; color: Theme.text_primary; font-size: 13px; vertical-alignment: center; }
+                        }
+                        PillButton {
+                            text: "Удалить";
+                            height: 26px;
+                            y: 5px;
+                            clicked => { root.remove_override(ov.login); }
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+}

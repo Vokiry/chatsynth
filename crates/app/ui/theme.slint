@@ -1,0 +1,260 @@
+export global Theme {
+    out property <color> bg_root: #0D0F14;
+    out property <color> bg_sidebar: #11141C;
+    out property <color> bg_card: #161A25;
+    out property <color> bg_elevated: #1D2231;
+    out property <color> bg_input: #10131B;
+    out property <color> border: #272D40;
+    out property <color> border_light: #353D56;
+    out property <color> accent: #9146FF;
+    out property <color> accent_hover: #A466FF;
+    out property <brush> accent_gradient: @linear-gradient(135deg, #8B3DFF 0%, #B47CFF 100%);
+    out property <color> text_primary: #F3F5FA;
+    out property <color> text_secondary: #9DA6BC;
+    out property <color> text_muted: #66708A;
+    out property <color> success: #2EE59D;
+    out property <color> warning: #FFB547;
+    out property <color> danger: #FF4D6D;
+    out property <color> info: #58B4FF;
+}
+
+export component Card inherits Rectangle {
+    in property <brush> card_bg: Theme.bg_card;
+    in property <color> card_border: Theme.border;
+    in property <length> radius: 12px;
+
+    background: card_bg;
+    border-radius: radius;
+    border-width: 1px;
+    border-color: card_border;
+}
+
+export component SectionHeader inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    spacing: 3px;
+
+    Text {
+        text: root.title;
+        color: Theme.text_primary;
+        font-size: 16px;
+        font-weight: 700;
+    }
+    if root.subtitle != "": Text {
+        text: root.subtitle;
+        color: Theme.text_secondary;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> badge_color: Theme.accent;
+
+    background: badge_color.with-alpha(0.16);
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: badge_color.with-alpha(0.35);
+    height: 22px;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: badge_color;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component PillButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 34px;
+    border-radius: 8px;
+    background: !enabled ? Theme.bg_elevated.with-alpha(0.5)
+        : danger ? (ta.has-hover ? #FF637E : Theme.danger)
+        : primary ? Theme.accent_gradient
+        : active ? Theme.accent.with-alpha(0.24)
+        : (ta.has-hover ? #252B3D : Theme.bg_elevated);
+    border-width: (primary || danger) ? 0px : 1px;
+    border-color: active ? Theme.accent : Theme.border;
+    opacity: enabled ? 1.0 : 0.5;
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: (primary || danger) ? #FFFFFF : (active ? Theme.text_primary : Theme.text_primary);
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component ToggleSwitch inherits Rectangle {
+    in-out property <bool> checked;
+    in property <string> label;
+    in property <string> description;
+    callback toggled(bool);
+
+    height: description == "" ? 32px : 44px;
+    background: transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: space-between;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.label;
+                color: Theme.text_primary;
+                font-size: 13px;
+                font-weight: 500;
+            }
+            if root.description != "": Text {
+                text: root.description;
+                color: Theme.text_muted;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+        }
+
+        Rectangle {
+            width: 42px;
+            height: 22px;
+            border-radius: 11px;
+            background: root.checked ? Theme.accent : #262C3F;
+            border-width: 1px;
+            border-color: root.checked ? Theme.accent_hover : Theme.border_light;
+            animate background { duration: 140ms; }
+
+            Rectangle {
+                x: root.checked ? 22px : 3px;
+                y: 3px;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                background: #FFFFFF;
+                animate x { duration: 140ms; easing: ease-out; }
+            }
+        }
+    }
+}
+
+export component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> badge_text: "";
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 38px;
+    border-radius: 9px;
+    background: selected ? Theme.accent.with-alpha(0.18)
+        : (ta.has-hover ? Theme.bg_elevated.with-alpha(0.7) : transparent);
+    animate background { duration: 120ms; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 9px;
+            Rectangle {
+                width: 3px;
+                height: 18px;
+                y: 10px;
+                border-radius: 2px;
+                background: selected ? Theme.accent : transparent;
+            }
+            Text {
+                text: root.label;
+                color: selected ? Theme.text_primary : Theme.text_secondary;
+                font-size: 13px;
+                font-weight: selected ? 600 : 500;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.badge_text != "": Badge {
+            text: root.badge_text;
+            badge_color: Theme.accent;
+            y: 8px;
+        }
+    }
+}
+
+export component StyledInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback accepted(string);
+    callback edited(string);
+
+    height: 34px;
+    border-radius: 8px;
+    background: Theme.bg_input;
+    border-width: 1px;
+    border-color: le.has-focus ? Theme.accent : Theme.border;
+    animate border-color { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        le := TextInput {
+            text <=> root.text;
+            color: Theme.text_primary;
+            font-size: 13px;
+            vertical-alignment: center;
+            single-line: true;
+            accepted => { root.accepted(self.text); }
+            edited => { root.edited(self.text); }
+        }
+    }
+
+    if root.text == "" && root.placeholder != "": Text {
+        x: 11px;
+        text: root.placeholder;
+        color: Theme.text_muted;
+        font-size: 12.5px;
+        vertical-alignment: center;
+    }
+}

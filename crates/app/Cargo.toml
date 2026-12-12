@@ -1,0 +1,19 @@
+[package]
+name = "chatsynth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chatsynth-core = { path = "../core" }
+slint.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+global-hotkey.workspace = true
+rfd.workspace = true
+open.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
