@@ -24,6 +24,7 @@ use chatsynth_core::voice::{TextLang, VoiceOption};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use slint::{ModelRc, SharedString, Timer, TimerMode, VecModel};
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -57,7 +58,6 @@ struct SharedState {
     cmd_tx: mpsc::UnboundedSender<OrchestratorCommand>,
     local_engine: Arc<LocalTtsEngine>,
     rt_handle: tokio::runtime::Handle,
-    hotkeys: HotkeySlot,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -128,6 +128,14 @@ fn main() -> anyhow::Result<()> {
     let ui = AppWindow::new()?;
     let ui_weak = ui.as_weak();
 
+    let hotkeys = Rc::new(RefCell::new(HotkeySlot {
+        manager: init_hotkey_manager(),
+        registered: Vec::new(),
+        skip_id: None,
+        pause_id: None,
+        panic_id: None,
+    }));
+
     let state = Arc::new(Mutex::new(SharedState {
         cfg,
         voices_dir,
@@ -141,20 +149,13 @@ fn main() -> anyhow::Result<()> {
         cmd_tx,
         local_engine,
         rt_handle: rt_handle.clone(),
-        hotkeys: HotkeySlot {
-            manager: init_hotkey_manager(),
-            registered: Vec::new(),
-            skip_id: None,
-            pause_id: None,
-            panic_id: None,
-        },
     }));
 
     // Initial UI population
     {
-        let mut st = state.lock().unwrap();
+        let st = state.lock().unwrap();
         sync_all_to_ui(&ui, &st);
-        let status = register_hotkeys(&mut st);
+        let status = register_hotkeys(&mut hotkeys.borrow_mut(), &st.cfg.hotkeys);
         ui.set_hotkeys_status(status.into());
     }
 
@@ -195,23 +196,25 @@ fn main() -> anyhow::Result<()> {
     // Global hotkey polling timer
     let hk_timer = Rc::new(Timer::default());
     let state_hk = state.clone();
+    let hotkeys_poll = hotkeys.clone();
     hk_timer.start(TimerMode::Repeated, Duration::from_millis(50), move || {
         while let Ok(ev) = GlobalHotKeyEvent::receiver().try_recv() {
             if ev.state != HotKeyState::Pressed {
                 continue;
             }
+            let hk = hotkeys_poll.borrow();
             let st = state_hk.lock().unwrap();
-            if Some(ev.id) == st.hotkeys.skip_id {
+            if Some(ev.id) == hk.skip_id {
                 let _ = st.cmd_tx.send(OrchestratorCommand::Skip);
-            } else if Some(ev.id) == st.hotkeys.pause_id {
+            } else if Some(ev.id) == hk.pause_id {
                 let _ = st.cmd_tx.send(OrchestratorCommand::TogglePause);
-            } else if Some(ev.id) == st.hotkeys.panic_id {
+            } else if Some(ev.id) == hk.panic_id {
                 let _ = st.cmd_tx.send(OrchestratorCommand::Panic);
             }
         }
     });
 
-    wire_callbacks(&ui, &state);
+    wire_callbacks(&ui, &state, &hotkeys);
     ui.run()?;
 
     drop(hk_timer);
@@ -233,55 +236,58 @@ fn init_hotkey_manager() -> Option<GlobalHotKeyManager> {
     }
 }
 
-fn register_hotkeys(st: &mut SharedState) -> String {
-    let Some(mgr) = st.hotkeys.manager.as_ref() else {
-        st.hotkeys.skip_id = None;
-        st.hotkeys.pause_id = None;
-        st.hotkeys.panic_id = None;
+fn register_hotkeys(
+    slot: &mut HotkeySlot,
+    cfg: &chatsynth_core::config::HotkeyConfig,
+) -> String {
+    let Some(mgr) = slot.manager.as_ref() else {
+        slot.skip_id = None;
+        slot.pause_id = None;
+        slot.panic_id = None;
         return "Глобальные хоткеи недоступны на этой графической сессии".to_string();
     };
 
-    if !st.hotkeys.registered.is_empty() {
-        let _ = mgr.unregister_all(&st.hotkeys.registered);
-        st.hotkeys.registered.clear();
+    if !slot.registered.is_empty() {
+        let _ = mgr.unregister_all(&slot.registered);
+        slot.registered.clear();
     }
-    st.hotkeys.skip_id = None;
-    st.hotkeys.pause_id = None;
-    st.hotkeys.panic_id = None;
+    slot.skip_id = None;
+    slot.pause_id = None;
+    slot.panic_id = None;
 
-    if !st.cfg.hotkeys.enabled {
+    if !cfg.enabled {
         return "Глобальные хоткеи отключены".to_string();
     }
 
     let mut errors = Vec::new();
     let mut to_register = Vec::new();
 
-    if let Ok(hk) = st.cfg.hotkeys.skip.parse::<HotKey>() {
-        st.hotkeys.skip_id = Some(hk.id());
+    if let Ok(hk) = cfg.skip.parse::<HotKey>() {
+        slot.skip_id = Some(hk.id());
         to_register.push(hk);
-    } else if !st.cfg.hotkeys.skip.trim().is_empty() {
-        errors.push(format!("неверный формат '{}'", st.cfg.hotkeys.skip));
+    } else if !cfg.skip.trim().is_empty() {
+        errors.push(format!("неверный формат '{}'", cfg.skip));
     }
 
-    if let Ok(hk) = st.cfg.hotkeys.pause.parse::<HotKey>() {
-        st.hotkeys.pause_id = Some(hk.id());
+    if let Ok(hk) = cfg.pause.parse::<HotKey>() {
+        slot.pause_id = Some(hk.id());
         to_register.push(hk);
-    } else if !st.cfg.hotkeys.pause.trim().is_empty() {
-        errors.push(format!("неверный формат '{}'", st.cfg.hotkeys.pause));
+    } else if !cfg.pause.trim().is_empty() {
+        errors.push(format!("неверный формат '{}'", cfg.pause));
     }
 
-    if let Ok(hk) = st.cfg.hotkeys.panic.parse::<HotKey>() {
-        st.hotkeys.panic_id = Some(hk.id());
+    if let Ok(hk) = cfg.panic.parse::<HotKey>() {
+        slot.panic_id = Some(hk.id());
         to_register.push(hk);
-    } else if !st.cfg.hotkeys.panic.trim().is_empty() {
-        errors.push(format!("неверный формат '{}'", st.cfg.hotkeys.panic));
+    } else if !cfg.panic.trim().is_empty() {
+        errors.push(format!("неверный формат '{}'", cfg.panic));
     }
 
     for hk in to_register {
         if let Err(e) = mgr.register(hk) {
             errors.push(format!("ошибка регистрации: {e}"));
         } else {
-            st.hotkeys.registered.push(hk);
+            slot.registered.push(hk);
         }
     }
 
@@ -292,7 +298,7 @@ fn register_hotkeys(st: &mut SharedState) -> String {
     }
 }
 
-fn wire_callbacks(ui: &AppWindow, state: &Arc<Mutex<SharedState>>) {
+fn wire_callbacks(ui: &AppWindow, state: &Arc<Mutex<SharedState>>, hotkeys: &Rc<RefCell<HotkeySlot>>) {
     // Onboarding
     {
         let st_c = state.clone();
@@ -935,6 +941,7 @@ fn wire_callbacks(ui: &AppWindow, state: &Arc<Mutex<SharedState>>) {
     }
     {
         let st_c = state.clone();
+        let hk_c = hotkeys.clone();
         let uw = ui.as_weak();
         ui.on_apply_hotkeys(move || {
             let Some(ui) = uw.upgrade() else { return };
@@ -943,7 +950,7 @@ fn wire_callbacks(ui: &AppWindow, state: &Arc<Mutex<SharedState>>) {
             st.cfg.hotkeys.skip = ui.get_hk_skip().to_string();
             st.cfg.hotkeys.pause = ui.get_hk_pause().to_string();
             st.cfg.hotkeys.panic = ui.get_hk_panic().to_string();
-            let status = register_hotkeys(&mut st);
+            let status = register_hotkeys(&mut hk_c.borrow_mut(), &st.cfg.hotkeys);
             ui.set_hotkeys_status(status.into());
             save_and_push(&st);
         });
