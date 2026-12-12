@@ -1,0 +1,38 @@
+[workspace]
+members = ["crates/core", "crates/app"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+tokio = { version = "1.54", features = ["full"] }
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
+futures-util = "0.3"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "stream", "charset", "http2"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "1.2"
+directories = "6.0"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+regex = "1.13"
+unicode-normalization = "0.1"
+rand = "0.10"
+uuid = { version = "1.29", features = ["v4"] }
+cpal = "0.18"
+ogg = "0.9"
+rusty-opus = "1.2"
+sherpa-onnx = "=1.13.8"
+bzip2 = "0.6"
+tar = "0.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "2.0"
+anyhow = "1.0"
+slint = "=1.19.1"
+slint-build = "=1.19.1"
+global-hotkey = "0.11"
+rfd = "0.18"
+open = "5.4"

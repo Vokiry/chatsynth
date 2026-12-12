@@ -1,0 +1,29 @@
+[package]
+name = "chatsynth-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+directories.workspace = true
+xxhash-rust.workspace = true
+regex.workspace = true
+unicode-normalization.workspace = true
+rand.workspace = true
+uuid.workspace = true
+cpal.workspace = true
+ogg.workspace = true
+rusty-opus.workspace = true
+sherpa-onnx.workspace = true
+bzip2.workspace = true
+tar.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
