@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release-windows:
+    name: Release Windows x64 Portable
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binary
+        run: cargo build --release -p chatsynth
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/release/chatsynth.exe dist/
+          Get-ChildItem target/release/*.dll -ErrorAction SilentlyContinue | Copy-Item -Destination dist/
+          if (Test-Path README.md) { Copy-Item README.md dist/ }
+          if (Test-Path TESTING.md) { Copy-Item TESTING.md dist/ }
+          Compress-Archive -Path dist/* -DestinationPath chatsynth-windows-x64.zip -Force
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: chatsynth-windows-x64.zip
+          generate_release_notes: true
