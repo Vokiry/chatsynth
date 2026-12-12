@@ -20,6 +20,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build release binary
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --release -p chatsynth
       - name: Package portable zip
         shell: pwsh
