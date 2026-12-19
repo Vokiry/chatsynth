@@ -13,8 +13,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  test-linux:
-    name: Test & Clippy (Linux)
+  build-linux:
+    name: Test, Clippy & Build (Linux x64)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +40,20 @@ jobs:
         run: cargo test --workspace
       - name: Run clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Build release binary
+        run: cargo build --release -p chatsynth
+      - name: Package Linux archive
+        run: |
+          mkdir -p dist/chatsynth-linux-x64
+          cp target/release/chatsynth dist/chatsynth-linux-x64/
+          cp target/release/*.so* dist/chatsynth-linux-x64/ 2>/dev/null || true
+          [ -f README.md ] && cp README.md dist/chatsynth-linux-x64/
+          [ -f TESTING.md ] && cp TESTING.md dist/chatsynth-linux-x64/
+          tar -C dist -czf chatsynth-linux-x64.tar.gz chatsynth-linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chatsynth-linux-x64
+          path: chatsynth-linux-x64.tar.gz
 
   build-windows:
     name: Build Portable (Windows x64)
@@ -52,7 +66,7 @@ jobs:
         env:
           RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --release -p chatsynth
-      - name: Package portable zip
+      - name: Package Windows portable zip
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
@@ -65,15 +79,35 @@ jobs:
         with:
           name: chatsynth-windows-x64
           path: chatsynth-windows-x64.zip
+
+  publish-release:
+    name: Publish Rolling Release (Windows + Linux)
+    needs: [build-linux, build-windows]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Verify release assets
+        run: ls -lh release-assets
       - name: Publish rolling latest release
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: "ChatSynth Latest (main)"
           target_commitish: ${{ github.sha }}
           prerelease: true
-          files: chatsynth-windows-x64.zip
+          make_latest: true
+          files: |
+            release-assets/chatsynth-windows-x64.zip
+            release-assets/chatsynth-linux-x64.tar.gz
           body: |
-            Автоматическая сборка Windows x64 (portable) из ветки `main` (коммит `${{ github.sha }}`).
+            Автоматическая сборка из ветки `main` (коммит `${{ github.sha }}`).
+
+            - **Windows x64 (portable):** `chatsynth-windows-x64.zip`
+            - **Linux x64:** `chatsynth-linux-x64.tar.gz`
+
             См. `TESTING.md` внутри архива для инструкции по запуску и тестированию.
