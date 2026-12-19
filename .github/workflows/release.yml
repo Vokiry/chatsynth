@@ -41,7 +41,7 @@ jobs:
       - name: Ensure sherpa-onnx-sys rebuilds if prebuilt cache missed
         run: |
           if [ ! -d target/sherpa-onnx-prebuilt ]; then
-            rm -rf target/*/build/sherpa-onnx-sys* target/*/.fingerprint/sherpa-onnx-sys*
+            cargo clean --release -p sherpa-onnx-sys || true
           fi
       - name: Build release binary
         run: cargo build --release -p chatsynth
@@ -74,8 +74,7 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path target/sherpa-onnx-prebuilt)) {
-            Remove-Item -Recurse -Force target/*/build/sherpa-onnx-sys* -ErrorAction SilentlyContinue
-            Remove-Item -Recurse -Force target/*/.fingerprint/sherpa-onnx-sys* -ErrorAction SilentlyContinue
+            cargo clean --release -p sherpa-onnx-sys
           }
       - name: Build release binary
         env:
