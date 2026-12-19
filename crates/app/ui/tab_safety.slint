@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Card, PillButton, StyledInput, SectionHeader, ToggleSwitch, Badge } from "theme.slint";
+import { Theme, Card, KeycapButton, StyledInput, SectionHeader, ToggleSwitch, OledWell } from "theme.slint";
 
 export component TabSafety inherits Rectangle {
     in-out property <int> delay_secs: 4;
@@ -10,12 +10,12 @@ export component TabSafety inherits Rectangle {
     in-out property <string> only_reward_id: "";
     in-out property <bool> capturing_reward: false;
 
-    in-out property <int> access_level_idx: 0; // 0=Everyone, 1=Subs, 2=VIP, 3=Mods
+    in-out property <int> access_level_idx: 0;
     in-out property <int> min_bits: 0;
     in-out property <bool> only_highlighted: false;
     in-out property <bool> skip_first_msg: false;
 
-    in-out property <int> banned_action_idx: 0; // 0=Skip, 1=Beep
+    in-out property <int> banned_action_idx: 0;
     in-out property <bool> check_nicknames: true;
     in property <[string]> banned_words;
     in-out property <string> new_banned_word;
@@ -33,7 +33,7 @@ export component TabSafety inherits Rectangle {
     in-out property <int> user_cooldown_secs: 5;
     in-out property <int> duplicate_window_secs: 30;
     in-out property <int> max_queue_len: 20;
-    in-out property <int> overflow_idx: 0; // 0=DropOldest, 1=DropNewest
+    in-out property <int> overflow_idx: 0;
     in-out property <int> max_msgs_per_min: 30;
     in-out property <int> max_chars: 250;
 
@@ -56,363 +56,394 @@ export component TabSafety inherits Rectangle {
         width: 100%;
         height: 100%;
         VerticalLayout {
-            spacing: 14px;
+            spacing: 12px;
             padding-right: 8px;
 
-        // Channel Points card (explicitly requested)
-        Card {
-            card_border: root.only_channel_points ? Theme.accent : Theme.border;
-            VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-                SectionHeader {
-                    title: "Баллы канала (Channel Points)";
-                    subtitle: "Режим озвучки только сообщений, отправленных за баллы канала Twitch.";
-                }
-
-                ToggleSwitch {
-                    checked <=> root.only_channel_points;
-                    label: "Читать только сообщения за баллы канала";
-                    description: "Обычные сообщения в чате будут игнорироваться.";
-                    toggled => { root.changed(); }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    StyledInput {
-                        horizontal-stretch: 1;
-                        text <=> root.only_reward_id;
-                        placeholder: "ID конкретной награды (оставьте пустым, чтобы читать любые награды с текстом)";
-                        accepted => { root.changed(); }
-                        edited => { root.changed(); }
+            // Channel Points Hero Card
+            Card {
+                hero: true;
+                card_border: root.only_channel_points ? Theme.soul.with-alpha(0.55) : Theme.seam_strong;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    SectionHeader {
+                        tag: "CHANNEL POINTS";
+                        title: "Баллы канала";
+                        subtitle: "Озвучивать только сообщения, отправленные через награду за баллы канала Twitch.";
                     }
-                    PillButton {
-                        text: root.capturing_reward ? "Жду награду в чате..." : "Поймать награду из чата";
-                        primary: !root.capturing_reward;
-                        active: root.capturing_reward;
-                        clicked => { root.toggle_capture_reward(); }
+
+                    ToggleSwitch {
+                        checked <=> root.only_channel_points;
+                        label: "Читать только сообщения за баллы канала";
+                        description: "Обычные сообщения в чате будут игнорироваться.";
+                        toggled => { root.changed(); }
                     }
-                    PillButton {
-                        text: "Очистить";
-                        clicked => {
-                            root.only_reward_id = "";
-                            root.clear_reward_id();
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        StyledInput {
+                            horizontal-stretch: 1;
+                            mono: true;
+                            text <=> root.only_reward_id;
+                            placeholder: "UUID конкретной награды (пусто = любые награды с текстом)";
+                            accepted => { root.changed(); }
+                            edited => { root.changed(); }
+                        }
+                        KeycapButton {
+                            text: root.capturing_reward ? "ЖДУ НАГРАДУ..." : "ПОЙМАТЬ НАГРАДУ";
+                            primary: !root.capturing_reward;
+                            soul: root.capturing_reward;
+                            clicked => { root.toggle_capture_reward(); }
+                        }
+                        KeycapButton {
+                            text: "СБРОС";
+                            clicked => {
+                                root.only_reward_id = "";
+                                root.clear_reward_id();
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Moderation delay & reaction
-        Card {
-            VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-                SectionHeader {
-                    title: "Задержка и реакция на модерацию";
-                    subtitle: "Пауза перед озвучкой даёт модераторам время удалить плохое сообщение до того, как оно прозвучит.";
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: "Задержка перед озвучкой: " + root.delay_secs + " сек.";
-                        color: Theme.text_primary;
-                        font-size: 13px;
-                        vertical-alignment: center;
-                        width: 220px;
+            // Moderation delay & reaction
+            Card {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    SectionHeader {
+                        tag: "MODERATION DELAY";
+                        title: "Задержка и реакция на модерацию";
+                        subtitle: "Пауза перед озвучкой даёт модераторам время удалить сообщение до того, как оно прозвучит.";
                     }
-                    PillButton { text: "0с"; active: root.delay_secs == 0; clicked => { root.delay_secs = 0; root.changed(); } }
-                    PillButton { text: "2с"; active: root.delay_secs == 2; clicked => { root.delay_secs = 2; root.changed(); } }
-                    PillButton { text: "4с"; active: root.delay_secs == 4; clicked => { root.delay_secs = 4; root.changed(); } }
-                    PillButton { text: "6с"; active: root.delay_secs == 6; clicked => { root.delay_secs = 6; root.changed(); } }
-                    PillButton { text: "10с"; active: root.delay_secs == 10; clicked => { root.delay_secs = 10; root.changed(); } }
-                }
 
-                ToggleSwitch {
-                    checked <=> root.react_clearmsg;
-                    label: "Обрывать и удалять при удалении сообщения (CLEARMSG)";
-                    toggled => { root.changed(); }
-                }
-                ToggleSwitch {
-                    checked <=> root.react_clearchat;
-                    label: "Обрывать и очищать при бане / таймауте пользователя (CLEARCHAT)";
-                    toggled => { root.changed(); }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: "DELAY: " + root.delay_secs + "S";
+                            font-family: Theme.font_mono;
+                            color: Theme.text_secondary;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            width: 120px;
+                        }
+                        KeycapButton { text: "0S"; active: root.delay_secs == 0; clicked => { root.delay_secs = 0; root.changed(); } }
+                        KeycapButton { text: "2S"; active: root.delay_secs == 2; clicked => { root.delay_secs = 2; root.changed(); } }
+                        KeycapButton { text: "4S"; active: root.delay_secs == 4; clicked => { root.delay_secs = 4; root.changed(); } }
+                        KeycapButton { text: "6S"; active: root.delay_secs == 6; clicked => { root.delay_secs = 6; root.changed(); } }
+                        KeycapButton { text: "10S"; active: root.delay_secs == 10; clicked => { root.delay_secs = 10; root.changed(); } }
+                    }
+
+                    ToggleSwitch {
+                        checked <=> root.react_clearmsg;
+                        label: "Обрывать и удалять при удалении сообщения (CLEARMSG)";
+                        toggled => { root.changed(); }
+                    }
+                    ToggleSwitch {
+                        checked <=> root.react_clearchat;
+                        label: "Обрывать и очищать при бане / таймауте пользователя (CLEARCHAT)";
+                        toggled => { root.changed(); }
+                    }
                 }
             }
-        }
 
-        // Banned words (empty by default, with clear instructions)
-        Card {
-            VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-                SectionHeader {
-                    title: "Запрещённые слова (бан-ворды)";
-                    subtitle: "Список пуст по умолчанию — добавьте сюда слова или шаблоны, которые нужно блокировать.";
+            // Banned words
+            Card {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    SectionHeader {
+                        tag: "WORD FILTER";
+                        title: "Запрещённые слова (бан-ворды)";
+                        subtitle: "Список пуст по умолчанию — добавьте свои слова или /регулярные выражения/.";
+                    }
+
+                    OledWell {
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 5px;
+                            Text {
+                                text: "[ КАК ДОБАВЛЯТЬ ПРАВИЛА ]";
+                                font-family: Theme.font_mono;
+                                color: Theme.accent;
+                                font-size: 10.5px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "• Обычное слово (напр.: спойлер, реклама) — автоматически ловит обходы: точки/пробелы (с.п.о.й.л.е.р), замену на латиницу/цифры (0→о, @→а, e→е, c→с) и растягивание букв.";
+                                font-family: Theme.font_sans;
+                                color: Theme.text_secondary;
+                                font-size: 11.5px;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: "• Регулярное выражение в формате /паттерн/ (напр.: /казино\\d*/ или /(куплю|продам)\\s+акк/) — без учёта регистра.";
+                                font-family: Theme.font_sans;
+                                color: Theme.text_secondary;
+                                font-size: 11.5px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "ACTION:"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: 11px; font-weight: 600; vertical-alignment: center; width: 70px; }
+                        KeycapButton {
+                            text: "ПРОПУСКАТЬ";
+                            active: root.banned_action_idx == 0;
+                            clicked => { root.banned_action_idx = 0; root.changed(); }
+                        }
+                        KeycapButton {
+                            text: "ЗАПИКИВАТЬ («БИП»)";
+                            active: root.banned_action_idx == 1;
+                            clicked => { root.banned_action_idx = 1; root.changed(); }
+                        }
+                    }
+
+                    ToggleSwitch {
+                        checked <=> root.check_nicknames;
+                        label: "Проверять никнеймы зрителей (при совпадении заменять ник на «кто-то»)";
+                        toggled => { root.changed(); }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        StyledInput {
+                            horizontal-stretch: 1;
+                            mono: true;
+                            text <=> root.new_banned_word;
+                            placeholder: "слово или /регулярка/ + Enter";
+                            accepted(val) => {
+                                if val != "" {
+                                    root.add_banned_word(val);
+                                    root.new_banned_word = "";
+                                }
+                            }
+                        }
+                        KeycapButton {
+                            text: "ДОБАВИТЬ";
+                            primary: true;
+                            clicked => {
+                                if root.new_banned_word != "" {
+                                    root.add_banned_word(root.new_banned_word);
+                                    root.new_banned_word = "";
+                                }
+                            }
+                        }
+                    }
+
+                    if root.banned_words.length == 0: Text {
+                        text: "Список запрещённых слов пока пуст.";
+                        font-family: Theme.font_sans;
+                        color: Theme.text_dim;
+                        font-size: 12px;
+                    }
+
+                    if root.banned_words.length > 0: OledWell {
+                        VerticalLayout {
+                            spacing: 1px;
+                            for w[idx] in root.banned_words: Rectangle {
+                                height: 30px;
+                                background: Theme.surface_panel;
+                                border-width: 1px;
+                                border-color: Theme.seam;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 4px;
+                                    alignment: space-between;
+                                    Text { text: w; font-family: Theme.font_mono; color: Theme.text_primary; font-size: 12px; vertical-alignment: center; }
+                                    KeycapButton {
+                                        text: "×";
+                                        height: 22px;
+                                        width: 26px;
+                                        y: 4px;
+                                        clicked => { root.remove_banned_word(idx); }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
+            }
 
+            // Access & roles
+            Card {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    SectionHeader {
+                        tag: "ACCESS CONTROL";
+                        title: "Доступ и фильтры ролей";
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        KeycapButton { text: "ВСЕ"; active: root.access_level_idx == 0; clicked => { root.access_level_idx = 0; root.changed(); } }
+                        KeycapButton { text: "САБЫ+"; active: root.access_level_idx == 1; clicked => { root.access_level_idx = 1; root.changed(); } }
+                        KeycapButton { text: "VIP+"; active: root.access_level_idx == 2; clicked => { root.access_level_idx = 2; root.changed(); } }
+                        KeycapButton { text: "МОДЫ"; active: root.access_level_idx == 3; clicked => { root.access_level_idx = 3; root.changed(); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "MIN BITS: " + root.min_bits; font-family: Theme.font_mono; color: Theme.text_secondary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; width: 120px; }
+                        KeycapButton { text: "0"; active: root.min_bits == 0; clicked => { root.min_bits = 0; root.changed(); } }
+                        KeycapButton { text: "10"; active: root.min_bits == 10; clicked => { root.min_bits = 10; root.changed(); } }
+                        KeycapButton { text: "50"; active: root.min_bits == 50; clicked => { root.min_bits = 50; root.changed(); } }
+                        KeycapButton { text: "100"; active: root.min_bits == 100; clicked => { root.min_bits = 100; root.changed(); } }
+                        KeycapButton { text: "500"; active: root.min_bits == 500; clicked => { root.min_bits = 500; root.changed(); } }
+                    }
+                    ToggleSwitch { checked <=> root.only_highlighted; label: "Только выделенные сообщения (Highlight My Message)"; toggled => { root.changed(); } }
+                    ToggleSwitch { checked <=> root.skip_first_msg; label: "Пропускать самое первое сообщение нового зрителя"; toggled => { root.changed(); } }
+                }
+            }
+
+            // Text cleaning & antispam
+            Card {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+                    SectionHeader {
+                        tag: "SANITIZER & ANTISPAM";
+                        title: "Очистка текста и антиспам";
+                    }
+                    ToggleSwitch { checked <=> root.replace_urls; label: "Заменять ссылки и домены на «ссылка»"; toggled => { root.changed(); } }
+                    ToggleSwitch { checked <=> root.strip_twitch_emotes; label: "Вырезать стандартные эмоуты Twitch"; toggled => { root.changed(); } }
+                    ToggleSwitch { checked <=> root.strip_third_party_emotes; label: "Вырезать эмоуты 7TV, BTTV и FFZ"; toggled => { root.changed(); } }
+                    ToggleSwitch { checked <=> root.skip_commands; label: "Пропускать команды ботов (!...)"; toggled => { root.changed(); } }
+                    ToggleSwitch { checked <=> root.strip_leading_mention; label: "Убирать @упоминание в начале ответа"; toggled => { root.changed(); } }
+                    ToggleSwitch { checked <=> root.strip_zalgo; label: "Удалять Zalgo-текст и невидимые символы"; toggled => { root.changed(); } }
+                    ToggleSwitch { checked <=> root.compress_repeats; label: "Сжимать длинные повторы («аааааа», «)))))», «лол лол лол»)"; toggled => { root.changed(); } }
+                    ToggleSwitch { checked <=> root.speak_username; label: "Озвучивать ник отправителя перед текстом"; toggled => { root.changed(); } }
+
+                    if root.speak_username: HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "TEMPLATE:"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                        StyledInput {
+                            horizontal-stretch: 1;
+                            mono: true;
+                            text <=> root.username_template;
+                            placeholder: "{user} говорит: {text}";
+                            edited => { root.changed(); }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.seam; }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "COOLDOWN: " + root.user_cooldown_secs + "S"; font-family: Theme.font_mono; color: Theme.text_secondary; font-size: 11px; font-weight: 600; vertical-alignment: center; width: 130px; }
+                        KeycapButton { text: "0S"; active: root.user_cooldown_secs == 0; clicked => { root.user_cooldown_secs = 0; root.changed(); } }
+                        KeycapButton { text: "3S"; active: root.user_cooldown_secs == 3; clicked => { root.user_cooldown_secs = 3; root.changed(); } }
+                        KeycapButton { text: "5S"; active: root.user_cooldown_secs == 5; clicked => { root.user_cooldown_secs = 5; root.changed(); } }
+                        KeycapButton { text: "10S"; active: root.user_cooldown_secs == 10; clicked => { root.user_cooldown_secs = 10; root.changed(); } }
+                        KeycapButton { text: "30S"; active: root.user_cooldown_secs == 30; clicked => { root.user_cooldown_secs = 30; root.changed(); } }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "MAX QUEUE: " + root.max_queue_len; font-family: Theme.font_mono; color: Theme.text_secondary; font-size: 11px; font-weight: 600; vertical-alignment: center; width: 130px; }
+                        KeycapButton { text: "10"; active: root.max_queue_len == 10; clicked => { root.max_queue_len = 10; root.changed(); } }
+                        KeycapButton { text: "20"; active: root.max_queue_len == 20; clicked => { root.max_queue_len = 20; root.changed(); } }
+                        KeycapButton { text: "50"; active: root.max_queue_len == 50; clicked => { root.max_queue_len = 50; root.changed(); } }
+                        KeycapButton { text: "DROP OLD"; active: root.overflow_idx == 0; clicked => { root.overflow_idx = 0; root.changed(); } }
+                        KeycapButton { text: "DROP NEW"; active: root.overflow_idx == 1; clicked => { root.overflow_idx = 1; root.changed(); } }
+                    }
+                }
+            }
+
+            // Blacklist & Whitelist side-by-side in 1px seam frame
+            HorizontalLayout {
+                spacing: 12px;
                 Card {
-                    card_bg: #151B2B;
-                    card_border: Theme.info.with-alpha(0.35);
+                    horizontal-stretch: 1;
                     VerticalLayout {
-                        padding: 12px;
-                        spacing: 4px;
-                        Text {
-                            text: "Как правильно добавлять слова:";
-                            color: Theme.text_primary;
-                            font-size: 12.5px;
-                            font-weight: 700;
-                        }
-                        Text {
-                            text: "• Обычное слово (например: спойлер или реклама) — программа автоматически защищает от обходов: пробелов и точек (с.п.о.й.л.е.р), замены букв на латиницу/цифры (0→о, @→а, e→е, c→с) и растягивания букв.";
-                            color: Theme.text_secondary;
-                            font-size: 11.5px;
-                            wrap: word-wrap;
-                        }
-                        Text {
-                            text: "• Регулярное выражение в формате /паттерн/ (например: /казино\\d*/ или /(куплю|продам)\\s+акк/) — для точных и сложных правил без учёта регистра.";
-                            color: Theme.text_secondary;
-                            font-size: 11.5px;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text { text: "Действие:"; color: Theme.text_secondary; font-size: 13px; vertical-alignment: center; }
-                    PillButton {
-                        text: "Пропускать сообщение";
-                        active: root.banned_action_idx == 0;
-                        clicked => { root.banned_action_idx = 0; root.changed(); }
-                    }
-                    PillButton {
-                        text: "Запикивать слово («бип»)";
-                        active: root.banned_action_idx == 1;
-                        clicked => { root.banned_action_idx = 1; root.changed(); }
-                    }
-                }
-
-                ToggleSwitch {
-                    checked <=> root.check_nicknames;
-                    label: "Проверять никнеймы зрителей (при совпадении заменять ник на «кто-то»)";
-                    toggled => { root.changed(); }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    StyledInput {
-                        horizontal-stretch: 1;
-                        text <=> root.new_banned_word;
-                        placeholder: "Введите слово или /регулярку/ и нажмите Добавить";
-                        accepted(val) => {
-                            if val != "" {
-                                root.add_banned_word(val);
-                                root.new_banned_word = "";
-                            }
-                        }
-                    }
-                    PillButton {
-                        text: "Добавить";
-                        primary: true;
-                        clicked => {
-                            if root.new_banned_word != "" {
-                                root.add_banned_word(root.new_banned_word);
-                                root.new_banned_word = "";
-                            }
-                        }
-                    }
-                }
-
-                if root.banned_words.length == 0: Text {
-                    text: "Список запрещённых слов пока пуст.";
-                    color: Theme.text_muted;
-                    font-size: 12px;
-                }
-
-                for w[idx] in root.banned_words: Rectangle {
-                    height: 32px;
-                    border-radius: 7px;
-                    background: Theme.bg_elevated;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 6px;
-                        alignment: space-between;
-                        Text { text: w; color: Theme.text_primary; font-size: 12.5px; vertical-alignment: center; }
-                        PillButton {
-                            text: "×";
-                            height: 24px;
-                            width: 28px;
-                            y: 4px;
-                            clicked => { root.remove_banned_word(idx); }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Who can speak
-        Card {
-            VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-                SectionHeader {
-                    title: "Доступ и фильтры ролей";
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    PillButton { text: "Все зрители"; active: root.access_level_idx == 0; clicked => { root.access_level_idx = 0; root.changed(); } }
-                    PillButton { text: "Сабы+"; active: root.access_level_idx == 1; clicked => { root.access_level_idx = 1; root.changed(); } }
-                    PillButton { text: "VIP+"; active: root.access_level_idx == 2; clicked => { root.access_level_idx = 2; root.changed(); } }
-                    PillButton { text: "Только моды"; active: root.access_level_idx == 3; clicked => { root.access_level_idx = 3; root.changed(); } }
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text { text: "Минимум битсов: " + root.min_bits; color: Theme.text_primary; font-size: 13px; vertical-alignment: center; width: 170px; }
-                    PillButton { text: "0"; active: root.min_bits == 0; clicked => { root.min_bits = 0; root.changed(); } }
-                    PillButton { text: "10"; active: root.min_bits == 10; clicked => { root.min_bits = 10; root.changed(); } }
-                    PillButton { text: "50"; active: root.min_bits == 50; clicked => { root.min_bits = 50; root.changed(); } }
-                    PillButton { text: "100"; active: root.min_bits == 100; clicked => { root.min_bits = 100; root.changed(); } }
-                    PillButton { text: "500"; active: root.min_bits == 500; clicked => { root.min_bits = 500; root.changed(); } }
-                }
-                ToggleSwitch { checked <=> root.only_highlighted; label: "Только выделенные сообщения (Highlight My Message)"; toggled => { root.changed(); } }
-                ToggleSwitch { checked <=> root.skip_first_msg; label: "Пропускать самое первое сообщение нового зрителя"; toggled => { root.changed(); } }
-            }
-        }
-
-        // Text cleaning & antispam
-        Card {
-            VerticalLayout {
-                padding: 16px;
-                spacing: 8px;
-                SectionHeader {
-                    title: "Очистка текста и антиспам";
-                }
-                ToggleSwitch { checked <=> root.replace_urls; label: "Заменять ссылки и домены на «ссылка»"; toggled => { root.changed(); } }
-                ToggleSwitch { checked <=> root.strip_twitch_emotes; label: "Вырезать стандартные эмоуты Twitch"; toggled => { root.changed(); } }
-                ToggleSwitch { checked <=> root.strip_third_party_emotes; label: "Вырезать эмоуты 7TV, BTTV и FFZ"; toggled => { root.changed(); } }
-                ToggleSwitch { checked <=> root.skip_commands; label: "Пропускать команды ботов (!...)"; toggled => { root.changed(); } }
-                ToggleSwitch { checked <=> root.strip_leading_mention; label: "Убирать @упоминание в начале ответа"; toggled => { root.changed(); } }
-                ToggleSwitch { checked <=> root.strip_zalgo; label: "Удалять Zalgo-текст и невидимые символы"; toggled => { root.changed(); } }
-                ToggleSwitch { checked <=> root.compress_repeats; label: "Сжимать длинные повторы («аааааа», «)))))», «лол лол лол»)"; toggled => { root.changed(); } }
-                ToggleSwitch { checked <=> root.speak_username; label: "Озвучивать ник отправителя перед текстом"; toggled => { root.changed(); } }
-
-                if root.speak_username: HorizontalLayout {
-                    spacing: 8px;
-                    Text { text: "Шаблон:"; color: Theme.text_secondary; font-size: 12.5px; vertical-alignment: center; }
-                    StyledInput {
-                        horizontal-stretch: 1;
-                        text <=> root.username_template;
-                        placeholder: "{user} говорит: {text}";
-                        edited => { root.changed(); }
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text { text: "Кулдаун юзера: " + root.user_cooldown_secs + "с"; color: Theme.text_primary; font-size: 12.5px; vertical-alignment: center; width: 170px; }
-                    PillButton { text: "0с"; active: root.user_cooldown_secs == 0; clicked => { root.user_cooldown_secs = 0; root.changed(); } }
-                    PillButton { text: "3с"; active: root.user_cooldown_secs == 3; clicked => { root.user_cooldown_secs = 3; root.changed(); } }
-                    PillButton { text: "5с"; active: root.user_cooldown_secs == 5; clicked => { root.user_cooldown_secs = 5; root.changed(); } }
-                    PillButton { text: "10с"; active: root.user_cooldown_secs == 10; clicked => { root.user_cooldown_secs = 10; root.changed(); } }
-                    PillButton { text: "30с"; active: root.user_cooldown_secs == 30; clicked => { root.user_cooldown_secs = 30; root.changed(); } }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text { text: "Макс. очередь: " + root.max_queue_len; color: Theme.text_primary; font-size: 12.5px; vertical-alignment: center; width: 170px; }
-                    PillButton { text: "10"; active: root.max_queue_len == 10; clicked => { root.max_queue_len = 10; root.changed(); } }
-                    PillButton { text: "20"; active: root.max_queue_len == 20; clicked => { root.max_queue_len = 20; root.changed(); } }
-                    PillButton { text: "50"; active: root.max_queue_len == 50; clicked => { root.max_queue_len = 50; root.changed(); } }
-                    PillButton { text: "Сбрас. старые"; active: root.overflow_idx == 0; clicked => { root.overflow_idx = 0; root.changed(); } }
-                    PillButton { text: "Сбрас. новые"; active: root.overflow_idx == 1; clicked => { root.overflow_idx = 1; root.changed(); } }
-                }
-            }
-        }
-
-        // Blacklist & Whitelist
-        HorizontalLayout {
-            spacing: 12px;
-            Card {
-                horizontal-stretch: 1;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    SectionHeader { title: "Чёрный список (включая ботов)"; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        StyledInput {
-                            horizontal-stretch: 1;
-                            text <=> root.new_blacklist_user;
-                            placeholder: "Ник для игнора";
-                            accepted(val) => {
-                                if val != "" { root.add_blacklist_user(val); root.new_blacklist_user = ""; }
-                            }
-                        }
-                        PillButton {
-                            text: "+";
-                            primary: true;
-                            clicked => {
-                                if root.new_blacklist_user != "" { root.add_blacklist_user(root.new_blacklist_user); root.new_blacklist_user = ""; }
-                            }
-                        }
-                    }
-                    for u[idx] in root.blacklist_users: Rectangle {
-                        height: 28px;
-                        border-radius: 6px;
-                        background: Theme.bg_elevated;
+                        padding: 14px;
+                        spacing: 8px;
+                        SectionHeader { tag: "BLACKLIST"; title: "Чёрный список (включая ботов)"; }
                         HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 4px;
-                            alignment: space-between;
-                            Text { text: u; color: Theme.text_secondary; font-size: 12px; vertical-alignment: center; }
-                            PillButton { text: "×"; height: 22px; width: 26px; y: 3px; clicked => { root.remove_blacklist_user(idx); } }
+                            spacing: 6px;
+                            StyledInput {
+                                horizontal-stretch: 1;
+                                mono: true;
+                                text <=> root.new_blacklist_user;
+                                placeholder: "ник для игнора";
+                                accepted(val) => {
+                                    if val != "" { root.add_blacklist_user(val); root.new_blacklist_user = ""; }
+                                }
+                            }
+                            KeycapButton {
+                                text: "+";
+                                primary: true;
+                                width: 34px;
+                                clicked => {
+                                    if root.new_blacklist_user != "" { root.add_blacklist_user(root.new_blacklist_user); root.new_blacklist_user = ""; }
+                                }
+                            }
+                        }
+                        OledWell {
+                            VerticalLayout {
+                                spacing: 1px;
+                                for u[idx] in root.blacklist_users: Rectangle {
+                                    height: 28px;
+                                    background: Theme.surface_panel;
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 4px;
+                                        alignment: space-between;
+                                        Text { text: u; font-family: Theme.font_mono; color: Theme.text_secondary; font-size: 11.5px; vertical-alignment: center; }
+                                        KeycapButton { text: "×"; height: 22px; width: 26px; y: 3px; clicked => { root.remove_blacklist_user(idx); } }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
-            Card {
-                horizontal-stretch: 1;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    SectionHeader { title: "Белый список (мимо кулдауна и ролей)"; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        StyledInput {
-                            horizontal-stretch: 1;
-                            text <=> root.new_whitelist_user;
-                            placeholder: "Ник в whitelist";
-                            accepted(val) => {
-                                if val != "" { root.add_whitelist_user(val); root.new_whitelist_user = ""; }
-                            }
-                        }
-                        PillButton {
-                            text: "+";
-                            primary: true;
-                            clicked => {
-                                if root.new_whitelist_user != "" { root.add_whitelist_user(root.new_whitelist_user); root.new_whitelist_user = ""; }
-                            }
-                        }
-                    }
-                    for u[idx] in root.whitelist_users: Rectangle {
-                        height: 28px;
-                        border-radius: 6px;
-                        background: Theme.bg_elevated;
+                Card {
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 8px;
+                        SectionHeader { tag: "WHITELIST"; title: "Белый список (мимо кулдауна)"; }
                         HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 4px;
-                            alignment: space-between;
-                            Text { text: u; color: Theme.text_secondary; font-size: 12px; vertical-alignment: center; }
-                            PillButton { text: "×"; height: 22px; width: 26px; y: 3px; clicked => { root.remove_whitelist_user(idx); } }
+                            spacing: 6px;
+                            StyledInput {
+                                horizontal-stretch: 1;
+                                mono: true;
+                                text <=> root.new_whitelist_user;
+                                placeholder: "ник в whitelist";
+                                accepted(val) => {
+                                    if val != "" { root.add_whitelist_user(val); root.new_whitelist_user = ""; }
+                                }
+                            }
+                            KeycapButton {
+                                text: "+";
+                                primary: true;
+                                width: 34px;
+                                clicked => {
+                                    if root.new_whitelist_user != "" { root.add_whitelist_user(root.new_whitelist_user); root.new_whitelist_user = ""; }
+                                }
+                            }
+                        }
+                        OledWell {
+                            VerticalLayout {
+                                spacing: 1px;
+                                for u[idx] in root.whitelist_users: Rectangle {
+                                    height: 28px;
+                                    background: Theme.surface_panel;
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 4px;
+                                        alignment: space-between;
+                                        Text { text: u; font-family: Theme.font_mono; color: Theme.text_secondary; font-size: 11.5px; vertical-alignment: center; }
+                                        KeycapButton { text: "×"; height: 22px; width: 26px; y: 3px; clicked => { root.remove_whitelist_user(idx); } }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
         }
     }
 }

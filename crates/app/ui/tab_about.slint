@@ -1,78 +1,104 @@
-import { Theme, Card, Badge, PillButton } from "theme.slint";
+import { Theme, Card, Badge, KeycapButton, OledWell, ArtFrame } from "theme.slint";
 
 export component TabAbout inherits VerticalLayout {
     callback open_url(string);
 
-    spacing: 14px;
+    spacing: 12px;
 
     Card {
+        hero: true;
+        crosshairs: true;
+        accent_crosshairs: true;
+
         VerticalLayout {
-            padding: 24px;
-            spacing: 14px;
+            padding: 22px;
+            spacing: 16px;
 
             HorizontalLayout {
-                spacing: 12px;
-                Text {
-                    text: "ChatSynth";
-                    color: Theme.text_primary;
-                    font-size: 24px;
-                    font-weight: 800;
+                spacing: 16px;
+                ArtFrame {
+                    width: 48px;
+                    height: 48px;
+                    Image {
+                        source: @image-url("../assets/brand/vokiry-mark.svg");
+                        width: 28px;
+                        height: 28px;
+                        x: 10px;
+                        y: 10px;
+                    }
                 }
-                Badge {
-                    text: "v0.1.0";
-                    badge_color: Theme.accent;
-                    y: 4px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text {
+                            text: "CHATSYNTH";
+                            font-family: Theme.font_display;
+                            color: Theme.text_primary;
+                            font-size: 22px;
+                            font-weight: 700;
+                            letter-spacing: -0.6px;
+                        }
+                        Badge {
+                            text: "V0.1.0";
+                            badge_color: Theme.accent;
+                            y: 3px;
+                        }
+                    }
+                    Text {
+                        text: "Vokiry Ecosystem // Swiss Obsidian UI";
+                        font-family: Theme.font_mono;
+                        color: Theme.text_dim;
+                        font-size: 11px;
+                    }
                 }
             }
 
             Text {
                 text: "Лёгкая нативная читалка Twitch-чата на Rust с выводом озвучки в виртуальное аудиоустройство (VB-Cable) и параллельным мониторингом в наушники.";
+                font-family: Theme.font_sans;
                 color: Theme.text_secondary;
                 font-size: 13.5px;
                 wrap: word-wrap;
             }
 
-            Rectangle { height: 1px; background: Theme.border; }
+            Rectangle { height: 1px; background: Theme.seam; }
 
-            VerticalLayout {
-                spacing: 6px;
-                Text {
-                    text: "Создано для sewsnek";
-                    color: Theme.accent_hover;
-                    font-size: 14px;
-                    font-weight: 700;
+            HorizontalLayout {
+                spacing: 24px;
+                VerticalLayout {
+                    spacing: 3px;
+                    Text { text: "[ DEDICATION ]"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: 10.5px; font-weight: 600; }
+                    Text { text: "Создано для sewsnek"; font-family: Theme.font_sans; color: Theme.soul; font-size: 14px; font-weight: 700; }
                 }
-                Text {
-                    text: "Made with Slint";
-                    color: Theme.text_secondary;
-                    font-size: 13px;
+                VerticalLayout {
+                    spacing: 3px;
+                    Text { text: "[ UI ENGINE ]"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: 10.5px; font-weight: 600; }
+                    Text { text: "Made with Slint"; font-family: Theme.font_sans; color: Theme.text_primary; font-size: 13.5px; font-weight: 600; }
                 }
             }
 
-            Rectangle { height: 1px; background: Theme.border; }
-
-            VerticalLayout {
-                spacing: 6px;
-                Text {
-                    text: "Используемые компоненты:";
-                    color: Theme.text_primary;
-                    font-size: 13px;
-                    font-weight: 700;
+            OledWell {
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+                    Text { text: "[ ARCHITECTURE SPECS ]"; font-family: Theme.font_mono; color: Theme.telemetry; font-size: 10.5px; font-weight: 700; }
+                    Text { text: "01 · Twitch IRC over WebSocket (анонимное чтение + бейджи, награды, эмоуты, CLEARMSG/CLEARCHAT)"; font-family: Theme.font_sans; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
+                    Text { text: "02 · YandexTTS (uniproxy WebSocket + встроенный pure-Rust декодер Ogg/Opus)"; font-family: Theme.font_sans; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
+                    Text { text: "03 · Локальный синтез: sherpa-onnx (модели Piper VITS, Kokoro, Matcha на CPU)"; font-family: Theme.font_sans; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
+                    Text { text: "04 · Очистка эмоутов: Twitch, 7TV, BTTV, FrankerFaceZ"; font-family: Theme.font_sans; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
                 }
-                Text { text: "• Twitch IRC over WebSocket (анонимное чтение + теги бейджей, наград, эмоутов и модерации)"; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
-                Text { text: "• YandexTTS (неофициальный протокол uniproxy + встроенный pure-Rust декодер Ogg/Opus)"; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
-                Text { text: "• Локальный синтез: sherpa-onnx (модели Piper VITS, Kokoro, Matcha на CPU)"; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
-                Text { text: "• Очистка эмоутов: Twitch, 7TV, BTTV, FrankerFaceZ"; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
             }
 
             HorizontalLayout {
-                spacing: 10px;
-                PillButton {
-                    text: "Модели sherpa-onnx (GitHub)";
+                spacing: 8px;
+                KeycapButton {
+                    text: "SHERPA-ONNX MODELS ↗";
                     clicked => { root.open_url("https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"); }
                 }
-                PillButton {
-                    text: "VB-Audio Virtual Cable";
+                KeycapButton {
+                    text: "VB-AUDIO VIRTUAL CABLE ↗";
                     clicked => { root.open_url("https://vb-audio.com/Cable/"); }
                 }
             }

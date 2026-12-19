@@ -1,4 +1,4 @@
-import { Theme, NavItem, Card, PillButton, Badge } from "theme.slint";
+import { Theme, NavItem, Card, KeycapButton, Badge, OledWell, ArtFrame, StatusDiode } from "theme.slint";
 import { FeedEntry, VoiceRow, OverrideRow, LocalModelRow, CatalogRow, DeviceRow } from "types.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { TabChat } from "tab_chat.slint";
@@ -14,9 +14,9 @@ export component AppWindow inherits Window {
     title: "ChatSynth — Читалка чата Twitch";
     min-width: 960px;
     min-height: 640px;
-    preferred-width: 1120px;
-    preferred-height: 740px;
-    background: Theme.bg_root;
+    preferred-width: 1140px;
+    preferred-height: 750px;
+    background: Theme.surface_canvas;
 
     in-out property <bool> onboarding_done: false;
     in-out property <int> active_tab: 0;
@@ -158,83 +158,107 @@ export component AppWindow inherits Window {
     callback open_url(string);
 
     HorizontalLayout {
-        // Sidebar
+        // Swiss Obsidian Sidebar (L1 Mantle + 1px right seam)
         Rectangle {
-            width: 224px;
-            background: Theme.bg_sidebar;
-            border-width: 1px;
-            border-color: Theme.border;
+            width: 232px;
+            background: Theme.surface_panel;
+
+            // Right 1px architectural seam
+            Rectangle {
+                x: parent.width - 1px;
+                y: 0px;
+                width: 1px;
+                height: parent.height;
+                background: Theme.seam_strong;
+            }
 
             VerticalLayout {
                 padding: 14px;
-                spacing: 8px;
+                spacing: 6px;
 
-                // App brand
+                // Brand lockup with L8 //V Orbital mark
                 VerticalLayout {
-                    padding-left: 6px;
-                    padding-top: 4px;
+                    padding-top: 2px;
                     padding-bottom: 10px;
-                    spacing: 6px;
+                    spacing: 10px;
+
                     HorizontalLayout {
-                        spacing: 8px;
-                        Rectangle {
-                            width: 10px;
-                            height: 24px;
-                            border-radius: 5px;
-                            background: Theme.accent_gradient;
+                        spacing: 10px;
+                        ArtFrame {
+                            width: 34px;
+                            height: 34px;
+                            Image {
+                                source: @image-url("../assets/brand/vokiry-mark.svg");
+                                width: 20px;
+                                height: 20px;
+                                x: 7px;
+                                y: 7px;
+                            }
                         }
-                        Text {
-                            text: "ChatSynth";
-                            color: Theme.text_primary;
-                            font-size: 19px;
-                            font-weight: 800;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: "CHATSYNTH";
+                                font-family: Theme.font_display;
+                                color: Theme.text_primary;
+                                font-size: 14.5px;
+                                font-weight: 700;
+                                letter-spacing: -0.4px;
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                StatusDiode {
+                                    y: 4px;
+                                    diode_color: root.connected ? Theme.success : Theme.text_faint;
+                                }
+                                Text {
+                                    text: root.connected ? ("#" + root.channel_input) : "STANDBY";
+                                    font-family: Theme.font_mono;
+                                    color: root.connected ? Theme.text_secondary : Theme.text_dim;
+                                    font-size: 10.5px;
+                                    overflow: elide;
+                                }
+                            }
                         }
                     }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Rectangle {
-                            width: 8px;
-                            height: 8px;
-                            y: 4px;
-                            border-radius: 4px;
-                            background: root.connected ? Theme.success : Theme.warning;
-                        }
-                        Text {
-                            text: root.connected ? ("#" + root.channel_input) : "Отключено";
-                            color: Theme.text_secondary;
-                            font-size: 12px;
-                            overflow: elide;
-                        }
-                    }
+
+                    Rectangle { height: 1px; background: Theme.seam; }
                 }
 
                 NavItem {
+                    index_label: "01";
                     label: "Чат";
                     badge_text: root.queue_size > 0 ? ("" + root.queue_size) : "";
                     selected: root.active_tab == 0;
                     clicked => { root.active_tab = 0; }
                 }
                 NavItem {
+                    index_label: "02";
                     label: "Голоса";
                     selected: root.active_tab == 1;
                     clicked => { root.active_tab = 1; }
                 }
                 NavItem {
+                    index_label: "03";
                     label: "Библиотека";
                     selected: root.active_tab == 2;
                     clicked => { root.active_tab = 2; }
                 }
                 NavItem {
+                    index_label: "04";
                     label: "Безопасность";
                     selected: root.active_tab == 3;
                     clicked => { root.active_tab = 3; }
                 }
                 NavItem {
+                    index_label: "05";
                     label: "Аудио и хоткеи";
                     selected: root.active_tab == 4;
                     clicked => { root.active_tab = 4; }
                 }
                 NavItem {
+                    index_label: "06";
                     label: "О программе";
                     selected: root.active_tab == 5;
                     clicked => { root.active_tab = 5; }
@@ -242,27 +266,34 @@ export component AppWindow inherits Window {
 
                 Rectangle { vertical-stretch: 1; }
 
-                // Quick engine badge in sidebar
-                Card {
-                    card_bg: Theme.bg_elevated;
+                // Recessed OLED status readout
+                OledWell {
                     VerticalLayout {
                         padding: 10px;
-                        spacing: 4px;
-                        Text { text: "Активный движок"; color: Theme.text_muted; font-size: 11px; }
+                        spacing: 5px;
                         Text {
-                            text: root.engine_index == 0 ? "YandexTTS" : "Локальный (sherpa-onnx)";
-                            color: Theme.text_primary;
-                            font-size: 12px;
-                            font-weight: 700;
+                            text: "[ ACTIVE ENGINE ]";
+                            font-family: Theme.font_mono;
+                            color: Theme.text_dim;
+                            font-size: 9.5px;
+                            font-weight: 600;
+                            letter-spacing: 0.6px;
+                        }
+                        Text {
+                            text: root.engine_index == 0 ? "YandexTTS · Cloud" : "sherpa-onnx · CPU";
+                            font-family: Theme.font_mono;
+                            color: Theme.telemetry;
+                            font-size: 11.5px;
+                            font-weight: 600;
                         }
                         if root.only_channel_points: Badge {
-                            text: "Только баллы канала";
-                            badge_color: Theme.warning;
+                            text: "POINTS ONLY";
+                            badge_color: Theme.soul;
                         }
                     }
                 }
 
-                // Subtle dedication at bottom of sidebar (without heart)
+                // Subtle dedication at bottom of sidebar (no heart, Mauve hover = 1% Harmony soul)
                 Rectangle {
                     height: 24px;
                     background: transparent;
@@ -272,38 +303,41 @@ export component AppWindow inherits Window {
                     }
                     Text {
                         text: "for sewsnek";
-                        color: ta_sewsnek.has-hover ? Theme.accent_hover : Theme.text_secondary;
-                        opacity: ta_sewsnek.has-hover ? 0.95 : 0.42;
-                        font-size: 11px;
+                        font-family: Theme.font_mono;
+                        color: ta_sewsnek.has-hover ? Theme.soul : Theme.text_dim;
+                        opacity: ta_sewsnek.has-hover ? 1.0 : 0.55;
+                        font-size: 10.5px;
+                        letter-spacing: 0.5px;
                         horizontal-alignment: center;
                         vertical-alignment: center;
-                        animate opacity { duration: 150ms; }
+                        animate opacity { duration: 140ms; }
                     }
                 }
             }
         }
 
-        // Main content area
+        // Main Cockpit Workspace
         VerticalLayout {
             horizontal-stretch: 1;
-            padding: 18px;
+            padding: 14px;
             spacing: 12px;
 
             if root.banner_text != "": Card {
-                card_bg: root.banner_is_error ? Theme.danger.with-alpha(0.14) : Theme.info.with-alpha(0.14);
-                card_border: root.banner_is_error ? Theme.danger : Theme.info;
+                card_bg: root.banner_is_error ? Theme.danger.with-alpha(0.11) : Theme.accent.with-alpha(0.10);
+                card_border: root.banner_is_error ? Theme.danger : Theme.accent.with-alpha(0.55);
                 HorizontalLayout {
                     padding: 10px;
                     alignment: space-between;
                     Text {
                         text: root.banner_text;
+                        font-family: Theme.font_sans;
                         color: Theme.text_primary;
                         font-size: 12.5px;
                         wrap: word-wrap;
                         vertical-alignment: center;
                     }
-                    PillButton {
-                        text: "Скрыть";
+                    KeycapButton {
+                        text: "СКРЫТЬ";
                         height: 26px;
                         clicked => { root.banner_text = ""; }
                     }

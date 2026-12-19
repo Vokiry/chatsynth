@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Card, PillButton, StyledInput, Badge, ToggleSwitch } from "theme.slint";
+import { Theme, Card, KeycapButton, StyledInput, Badge, ToggleSwitch, OledWell, StatusDiode } from "theme.slint";
 import { FeedEntry } from "types.slint";
 
 export component TabChat inherits VerticalLayout {
@@ -26,46 +26,46 @@ export component TabChat inherits VerticalLayout {
     callback ban_user(string);
     callback jump_assign_voice(string);
 
-    spacing: 14px;
+    spacing: 12px;
 
-    // Top connection & read-mode bar
+    // 01 · Connection & Source Mode Bar
     Card {
         VerticalLayout {
-            padding: 14px;
-            spacing: 12px;
+            padding: 12px;
+            spacing: 10px;
 
             HorizontalLayout {
-                spacing: 10px;
+                spacing: 8px;
                 VerticalLayout {
                     width: 240px;
                     StyledInput {
                         text <=> root.channel_input;
-                        placeholder: "Twitch канал (например: sewsnek)";
+                        mono: true;
+                        placeholder: "канал twitch (напр. sewsnek)";
                         accepted(val) => { root.apply_channel(val); }
                     }
                 }
-                PillButton {
-                    text: root.connected ? "Переподключить" : "Подключиться";
+                KeycapButton {
+                    text: root.connected ? "ПЕРЕПОДКЛЮЧИТЬ" : "ПОДКЛЮЧИТЬ";
                     primary: true;
                     clicked => { root.apply_channel(root.channel_input); }
                 }
 
                 Rectangle { horizontal-stretch: 1; }
 
-                // Quick mode switcher: Full chat vs Channel Points only
                 HorizontalLayout {
-                    spacing: 6px;
-                    PillButton {
-                        text: "Весь чат";
+                    spacing: 4px;
+                    KeycapButton {
+                        text: "ВЕСЬ ЧАТ";
                         active: !root.only_channel_points;
                         clicked => {
                             root.only_channel_points = false;
                             root.set_channel_points_mode(false);
                         }
                     }
-                    PillButton {
-                        text: "Только баллы канала";
-                        active: root.only_channel_points;
+                    KeycapButton {
+                        text: "ТОЛЬКО БАЛЛЫ";
+                        soul: root.only_channel_points;
                         clicked => {
                             root.only_channel_points = true;
                             root.set_channel_points_mode(true);
@@ -74,37 +74,41 @@ export component TabChat inherits VerticalLayout {
                 }
             }
 
+            Rectangle { height: 1px; background: Theme.seam; }
+
             HorizontalLayout {
                 alignment: space-between;
                 HorizontalLayout {
                     spacing: 8px;
-                    Rectangle {
-                        width: 9px;
-                        height: 9px;
-                        y: 4px;
-                        border-radius: 5px;
-                        background: root.connected ? Theme.success : Theme.warning;
+                    StatusDiode {
+                        y: 5px;
+                        diode_color: root.connected ? Theme.success : Theme.text_faint;
                     }
                     Text {
-                        text: root.status_detail;
-                        color: Theme.text_secondary;
-                        font-size: 12px;
+                        text: root.connected ? ("CONNECTED · " + root.status_detail) : ("STANDBY · " + root.status_detail);
+                        font-family: Theme.font_mono;
+                        color: root.connected ? Theme.text_secondary : Theme.text_dim;
+                        font-size: 11px;
                     }
                 }
                 Text {
-                    text: "В очереди: " + root.queue_size;
-                    color: Theme.text_secondary;
-                    font-size: 12px;
+                    text: "QUEUE: " + root.queue_size;
+                    font-family: Theme.font_mono;
+                    color: root.queue_size > 0 ? Theme.accent : Theme.text_dim;
+                    font-size: 11px;
                     font-weight: 600;
                 }
             }
         }
     }
 
-    // Now speaking + transport controls
+    // 02 · HERO MODULE (strictly 1 top 1.5px Sky -> Mauve beam on this screen)
     Card {
-        card_bg: root.paused ? #221B24 : (root.is_speaking ? #1A1E2F : Theme.bg_card);
-        card_border: root.paused ? Theme.warning.with-alpha(0.5) : (root.is_speaking ? Theme.accent.with-alpha(0.6) : Theme.border);
+        hero: true;
+        crosshairs: true;
+        accent_crosshairs: root.is_speaking;
+        card_border: root.paused ? Theme.warning.with-alpha(0.5)
+            : (root.is_speaking ? Theme.accent.with-alpha(0.45) : Theme.seam_strong);
 
         VerticalLayout {
             padding: 14px;
@@ -114,61 +118,76 @@ export component TabChat inherits VerticalLayout {
                 alignment: space-between;
                 HorizontalLayout {
                     spacing: 8px;
+                    StatusDiode {
+                        y: 6px;
+                        diode_color: root.paused ? Theme.warning
+                            : (root.is_speaking ? Theme.accent : Theme.text_faint);
+                    }
                     Text {
-                        text: root.paused ? "ПАУЗА" : (root.is_speaking ? "СЕЙЧАС ЗВУЧИТ" : "ОЖИДАНИЕ СООБЩЕНИЙ");
-                        color: root.paused ? Theme.warning : (root.is_speaking ? Theme.accent_hover : Theme.text_muted);
+                        text: root.paused ? "[ PAUSED ]"
+                            : (root.is_speaking ? "[ NOW SPEAKING ]" : "[ STANDBY ]");
+                        font-family: Theme.font_mono;
+                        color: root.paused ? Theme.warning
+                            : (root.is_speaking ? Theme.accent : Theme.text_dim);
                         font-size: 11px;
                         font-weight: 700;
                         letter-spacing: 0.8px;
+                        vertical-alignment: center;
                     }
-                    if root.is_speaking && root.now_voice != "": Badge {
-                        text: root.now_voice;
-                        badge_color: Theme.accent;
-                    }
+                }
+                if root.is_speaking && root.now_voice != "": Badge {
+                    text: root.now_voice;
+                    badge_color: Theme.telemetry;
                 }
             }
 
-            if root.is_speaking: VerticalLayout {
-                spacing: 4px;
-                Text {
-                    text: root.now_user;
-                    color: Theme.accent_hover;
-                    font-size: 13.5px;
-                    font-weight: 700;
+            OledWell {
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 4px;
+                    if root.is_speaking: Text {
+                        text: root.now_user;
+                        font-family: Theme.font_mono;
+                        color: Theme.soul;
+                        font-size: 12px;
+                        font-weight: 700;
+                    }
+                    if root.is_speaking: Text {
+                        text: root.now_text;
+                        font-family: Theme.font_sans;
+                        color: Theme.text_primary;
+                        font-size: 14.5px;
+                        wrap: word-wrap;
+                    }
+                    if !root.is_speaking: Text {
+                        text: root.only_channel_points
+                            ? "Режим «Только баллы канала»: ожидание наград с текстом..."
+                            : "Ожидание сообщений из чата (учитывается задержка модерации).";
+                        font-family: Theme.font_sans;
+                        color: Theme.text_dim;
+                        font-size: 12.5px;
+                    }
                 }
-                Text {
-                    text: root.now_text;
-                    color: Theme.text_primary;
-                    font-size: 14px;
-                    wrap: word-wrap;
-                }
-            }
-            if !root.is_speaking: Text {
-                text: root.only_channel_points
-                    ? "Режим «Только баллы канала»: ждём награды с текстом..."
-                    : "Новые сообщения появятся здесь после задержки модерации.";
-                color: Theme.text_muted;
-                font-size: 12.5px;
             }
 
             HorizontalLayout {
-                spacing: 8px;
-                PillButton {
-                    text: root.paused ? "Продолжить" : "Пауза";
+                spacing: 6px;
+                KeycapButton {
+                    text: root.paused ? "ПРОДОЛЖИТЬ" : "ПАУЗА";
                     active: root.paused;
                     clicked => { root.toggle_pause(); }
                 }
-                PillButton {
-                    text: "Пропустить";
+                KeycapButton {
+                    text: "ПРОПУСТИТЬ";
                     clicked => { root.skip_current(); }
                 }
-                PillButton {
-                    text: "Очистить очередь";
+                KeycapButton {
+                    text: "ОЧИСТИТЬ";
                     clicked => { root.clear_queue(); }
                 }
                 Rectangle { horizontal-stretch: 1; }
-                PillButton {
-                    text: "PANIC (Стоп всё)";
+                KeycapButton {
+                    text: "PANIC // СТОП ВСЁ";
                     danger: true;
                     clicked => { root.panic(); }
                 }
@@ -176,7 +195,7 @@ export component TabChat inherits VerticalLayout {
         }
     }
 
-    // Live chat feed
+    // 03 · Recessed OLED Live Feed
     Card {
         vertical-stretch: 1;
         VerticalLayout {
@@ -185,11 +204,25 @@ export component TabChat inherits VerticalLayout {
 
             HorizontalLayout {
                 alignment: space-between;
-                Text {
-                    text: "Лента чата";
-                    color: Theme.text_primary;
-                    font-size: 14px;
-                    font-weight: 700;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "[ CHAT FEED ]";
+                        font-family: Theme.font_mono;
+                        color: Theme.text_dim;
+                        font-size: 11px;
+                        font-weight: 600;
+                        letter-spacing: 0.7px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "Лента сообщений";
+                        font-family: Theme.font_sans;
+                        color: Theme.text_primary;
+                        font-size: 13.5px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
                 }
                 ToggleSwitch {
                     checked <=> root.show_filtered;
@@ -197,72 +230,86 @@ export component TabChat inherits VerticalLayout {
                 }
             }
 
-            ScrollView {
+            OledWell {
                 vertical-stretch: 1;
-                VerticalLayout {
-                    spacing: 6px;
-                    for item in root.feed: Rectangle {
-                        visible: root.show_filtered || item.status_kind != 3;
-                        height: (root.show_filtered || item.status_kind != 3) ? self.preferred-height : 0px;
-                        border-radius: 8px;
-                        background: item.status_kind == 1 ? Theme.accent.with-alpha(0.14)
-                            : (item.status_kind == 3 ? Theme.bg_input.with-alpha(0.75) : Theme.bg_elevated);
-                        border-width: 1px;
-                        border-color: item.status_kind == 1 ? Theme.accent : Theme.border;
-                        opacity: item.status_kind == 3 || item.status_kind == 4 ? 0.65 : 1.0;
+                ScrollView {
+                    width: 100%;
+                    height: 100%;
+                    VerticalLayout {
+                        spacing: 1px;
+                        for item in root.feed: Rectangle {
+                            visible: root.show_filtered || item.status_kind != 3;
+                            height: (root.show_filtered || item.status_kind != 3) ? self.preferred-height : 0px;
+                            background: item.status_kind == 1 ? Theme.accent.with-alpha(0.09)
+                                : (item.status_kind == 3 ? Theme.surface_oled : Theme.surface_panel);
+                            border-width: 1px;
+                            border-color: item.status_kind == 1 ? Theme.accent.with-alpha(0.45) : Theme.seam;
+                            opacity: item.status_kind == 3 || item.status_kind == 4 ? 0.58 : 1.0;
 
-                        HorizontalLayout {
-                            padding: 9px;
-                            spacing: 10px;
-                            alignment: space-between;
-
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 4px;
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    Text {
-                                        text: item.user;
-                                        color: Theme.text_primary;
-                                        font-size: 12.5px;
-                                        font-weight: 700;
-                                    }
-                                    if item.voice_label != "": Badge {
-                                        text: item.voice_label;
-                                        badge_color: Theme.info;
-                                    }
-                                    if item.reward_id != "": Badge {
-                                        text: "Баллы";
-                                        badge_color: Theme.warning;
-                                    }
-                                    if item.status_label != "": Badge {
-                                        text: item.status_label;
-                                        badge_color: item.status_kind == 1 ? Theme.accent
-                                            : item.status_kind == 2 ? Theme.success
-                                            : item.status_kind == 5 ? Theme.danger
-                                            : Theme.text_secondary;
-                                    }
-                                }
-                                Text {
-                                    text: item.text;
-                                    color: Theme.text_secondary;
-                                    font-size: 12.5px;
-                                    wrap: word-wrap;
-                                }
+                            // Left 3px status rail for active speaking row
+                            Rectangle {
+                                x: 0px; y: 0px; width: 3px; height: parent.height;
+                                background: item.status_kind == 1 ? Theme.accent : transparent;
                             }
 
                             HorizontalLayout {
-                                spacing: 4px;
-                                alignment: center;
-                                PillButton {
-                                    text: "Голос";
-                                    height: 26px;
-                                    clicked => { root.jump_assign_voice(item.login); }
+                                padding: 8px;
+                                padding-left: 11px;
+                                spacing: 10px;
+                                alignment: space-between;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Text {
+                                            text: item.user;
+                                            font-family: Theme.font_mono;
+                                            color: Theme.text_primary;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
+                                        if item.voice_label != "": Badge {
+                                            text: item.voice_label;
+                                            badge_color: Theme.telemetry;
+                                        }
+                                        if item.reward_id != "": Badge {
+                                            text: "POINTS";
+                                            badge_color: Theme.soul;
+                                        }
+                                        if item.status_label != "": Badge {
+                                            text: item.status_label;
+                                            badge_color: item.status_kind == 1 ? Theme.accent
+                                                : item.status_kind == 2 ? Theme.success
+                                                : item.status_kind == 5 ? Theme.danger
+                                                : Theme.text_dim;
+                                        }
+                                    }
+                                    Text {
+                                        text: item.text;
+                                        font-family: Theme.font_sans;
+                                        color: Theme.text_secondary;
+                                        font-size: 13px;
+                                        wrap: word-wrap;
+                                    }
                                 }
-                                PillButton {
-                                    text: "Бан";
-                                    height: 26px;
-                                    clicked => { root.ban_user(item.login); }
+
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    alignment: center;
+                                    KeycapButton {
+                                        text: "ГОЛОС";
+                                        height: 26px;
+                                        clicked => { root.jump_assign_voice(item.login); }
+                                    }
+                                    KeycapButton {
+                                        text: "БАН";
+                                        height: 26px;
+                                        danger: true;
+                                        clicked => { root.ban_user(item.login); }
+                                    }
                                 }
                             }
                         }
