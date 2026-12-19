@@ -73,17 +73,34 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Cache sherpa-onnx prebuilt libs
+        with:
+          shared-key: "win-sherpa-v2"
+      - name: Cache sherpa-onnx Windows static libs
+        id: cache-sherpa-win
         uses: actions/cache@v4
         with:
-          path: target/sherpa-onnx-prebuilt
-          key: sherpa-onnx-prebuilt-v1.13.8-${{ runner.os }}
-      - name: Ensure sherpa-onnx-sys rebuilds if prebuilt cache missed
+          path: ${{ runner.temp }}\sherpa-onnx-v1.13.8-win-x64
+          key: sherpa-onnx-v1.13.8-win-x64-static-mt-v1
+      - name: Prepare sherpa-onnx Windows static libs
         shell: pwsh
         run: |
-          if (-not (Test-Path target/sherpa-onnx-prebuilt)) {
-            cargo clean --release -p sherpa-onnx-sys
+          $root = "${{ runner.temp }}\sherpa-onnx-v1.13.8-win-x64"
+          $libDir = "$root\sherpa-onnx-v1.13.8-win-x64-static-MT-Release-lib\lib"
+          if (-not (Test-Path "$libDir\sherpa-onnx-c-api.lib")) {
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $root
+            New-Item -ItemType Directory -Force -Path $root | Out-Null
+            $archive = "$root\sherpa-onnx.tar.bz2"
+            $url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-static-MT-Release-lib.tar.bz2"
+            Write-Host "Downloading $url ..."
+            curl.exe -fsSL --retry 3 --retry-delay 5 -o $archive $url
+            tar -xjf $archive -C $root
+            Remove-Item -Force $archive
           }
+          if (-not (Test-Path "$libDir\sherpa-onnx-c-api.lib")) {
+            throw "sherpa-onnx-c-api.lib not found in $libDir"
+          }
+          Get-ChildItem $libDir | Select-Object Name, Length
+          "SHERPA_ONNX_LIB_DIR=$libDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Build release binary
         env:
           RUSTFLAGS: -C target-feature=+crt-static
