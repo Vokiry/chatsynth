@@ -1,22 +1,30 @@
-import "../assets/fonts/Unbounded.ttf";
-import "../assets/fonts/Geologica.ttf";
-import "../assets/fonts/JetBrainsMono.ttf";
+import "../assets/fonts/Geologica-400.ttf";
+import "../assets/fonts/Geologica-500.ttf";
+import "../assets/fonts/Geologica-600.ttf";
+import "../assets/fonts/Geologica-700.ttf";
+import "../assets/fonts/JetBrainsMono-400.ttf";
+import "../assets/fonts/JetBrainsMono-500.ttf";
+import "../assets/fonts/JetBrainsMono-600.ttf";
+import "../assets/fonts/JetBrainsMono-700.ttf";
+import "../assets/fonts/Unbounded-600.ttf";
+import "../assets/fonts/Unbounded-700.ttf";
 
 export global Theme {
-    // 6-Layer Catppuccin Mocha Surface Ladder (Glacial Harmony v1.0)
-    out property <color> surface_oled: #0b0b13;          // L-1 Recessed displays, logs, inputs
-    out property <color> surface_canvas: #11111b;        // L0 Crust — app chassis
-    out property <color> surface_panel: #181825;         // L1 Mantle — sidebar, standard cells
-    out property <color> surface_elevated: #1e1e2e;      // L2 Base — hero modules, overlays
-    out property <color> surface_control: #313244;       // L3 Surface0 — keycaps, tracks
-    out property <color> surface_control_hover: #45475a; // L4 Surface1 — hovered controls
+    // 6-Layer Catppuccin Mocha Surface Ladder (Vokiry Swiss Obsidian v1.0 · Glacial Harmony)
+    out property <color> surface_oled: #0b0b13;          // L-1 Recessed OLED wells (logs, feeds, inputs)
+    out property <color> surface_canvas: #11111b;        // L0  Crust — outer app chassis
+    out property <color> surface_header: #141420;        //     Matrix sub-bar (.ds-bar)
+    out property <color> surface_panel: #181825;         // L1  Mantle — standard cells & sidebar
+    out property <color> surface_elevated: #1e1e2e;      // L2  Base — hero cells, active rows, alerts
+    out property <color> surface_control: #313244;       // L3  Surface0 — keycaps, tracks
+    out property <color> surface_control_hover: #45475a; // L4  Surface1 — hovered controls
 
     // Machined Surface Gradients
     out property <brush> grad_cell: @linear-gradient(180deg, #1b1b2a 0%, #151521 100%);
     out property <brush> grad_cell_hover: @linear-gradient(180deg, #212133 0%, #171725 100%);
-    out property <brush> grad_hero: @linear-gradient(180deg, #1e1e2e 0%, #161623 100%);
-    out property <brush> grad_keycap: @linear-gradient(180deg, #3132449e 0%, #1e1e2edb 100%);
-    out property <brush> grad_beam: @linear-gradient(90deg, #89dceb 0%, #89dceb85 45%, #cba6f78c 78%, transparent 100%);
+    out property <brush> grad_hero: @linear-gradient(135deg, #212638 0%, #1c1c2c 54%, #1e192d 100%);
+    out property <brush> grad_keycap: @linear-gradient(180deg, #2b2c3d 0%, #1d1e2d 100%);
+    out property <brush> grad_beam: @linear-gradient(90deg, #89dceb 0%, #89dceb88 45%, #cba6f78c 78%, transparent 100%);
 
     // Typography Hierarchy (WCAG AA+ on Mocha)
     out property <color> text_primary: #cdd6f4;
@@ -26,190 +34,175 @@ export global Theme {
     out property <color> text_faint: #6c7086;
     out property <color> text_on_accent: #11111b;
 
-    // Glacial Harmony Accents (2% Sky, 1% Mauve, Teal engineering)
-    out property <color> accent: #89dceb;       // Sky
-    out property <color> accent_deep: #74c7ec;  // Sapphire
-    out property <color> soul: #cba6f7;         // Mauve
-    out property <color> telemetry: #94e2d5;    // Teal
+    // Glacial Harmony Accents (Strict 90 / 7 / 2 / 1 Budget)
+    out property <color> accent: #89dceb;       // 2%  Sky — Primary Signal
+    out property <color> accent_deep: #74c7ec;  //     Sapphire — Hover / depth
+    out property <color> soul: #cba6f7;         // 1%  Mauve — Harmony Soul (author, points, beam tail)
+    out property <color> telemetry: #94e2d5;    // AUX Teal — Audio / engine hardware companion
 
     // Strict Functional Semantics (never decorative)
-    out property <color> success: #a6e3a1;      // Green
-    out property <color> warning: #f9e2af;      // Yellow
-    out property <color> danger: #f38ba8;       // Red
+    out property <color> success: #a6e3a1;      // Green — connected / ok
+    out property <color> warning: #f9e2af;      // Yellow — pause / warn
+    out property <color> danger: #f38ba8;       // Red — live / error / panic
 
     // Hairline Seams & Specular Materiality
-    out property <color> seam: #cdd6f418;           // ~9.5%
-    out property <color> seam_strong: #cdd6f430;    // ~19%
-    out property <color> specular_top: #cdd6f410;   // ~6.5%
-    out property <color> hover_wash: #cdd6f40a;     // ~4%
+    out property <color> seam: #cdd6f418;           // 9.5% internal shared seam
+    out property <color> seam_strong: #cdd6f430;    // 19%  outer frame border
+    out property <color> specular_top: #cdd6f410;   // 6.5% machined bevel highlight
+    out property <color> hover_wash: #cdd6f40a;     // 4%   subtle hover tint
 
-    // Native Cyrillic Font Trio
+    // Canonical Font Families (Static Cyrillic+Latin Weights)
     out property <string> font_display: "Unbounded";
     out property <string> font_sans: "Geologica";
     out property <string> font_mono: "JetBrains Mono";
+
+    // Canonical Modular Typography Scale (vokiry-tokens.css)
+    out property <length> size_xs: 11px;      // Mono labels, indices, small tags
+    out property <length> size_mono: 12px;    // Buttons, spec rows, mono data
+    out property <length> size_sm: 13px;      // Secondary UI, descriptions
+    out property <length> size_ui: 14px;      // Controls, nav, inputs, toggles
+    out property <length> size_base: 15px;    // Chat copy, primary readable body
+    out property <length> size_card: 18px;    // H3 cell headings (Geologica 700)
+    out property <length> size_page: 22px;    // H2 screen titles (Geologica 700)
 }
 
+// 11x11px Swiss corner crosshair (+)
 export component Crosshair inherits Rectangle {
     in property <color> cross_color: Theme.text_dim;
-    width: 9px;
-    height: 9px;
+    width: 11px;
+    height: 11px;
     background: transparent;
 
-    Rectangle {
-        x: 0px;
-        y: 4px;
-        width: 9px;
-        height: 1px;
-        background: root.cross_color;
-    }
-    Rectangle {
-        x: 4px;
-        y: 0px;
-        width: 1px;
-        height: 9px;
-        background: root.cross_color;
-    }
+    Rectangle { x: 0px; y: 5px; width: 11px; height: 1px; background: root.cross_color; }
+    Rectangle { x: 5px; y: 0px; width: 1px; height: 11px; background: root.cross_color; }
 }
 
+// Strict 6x6px 0px-radius Status Lamp (.vk-lamp)
 export component StatusDiode inherits Rectangle {
     in property <color> diode_color: Theme.text_faint;
     width: 6px;
     height: 6px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
     border-radius: 0px;
     background: diode_color;
 }
 
+// Corner-tick frame strictly for brand mark / artwork (.vk-art-frame)
 export component ArtFrame inherits Rectangle {
     background: Theme.surface_oled;
     border-radius: 0px;
     border-width: 1px;
     border-color: Theme.seam;
 
-    // Top-left Sky corner bracket
-    Rectangle { x: -1px; y: -1px; width: 7px; height: 1.5px; background: Theme.accent; }
-    Rectangle { x: -1px; y: -1px; width: 1.5px; height: 7px; background: Theme.accent; }
-    // Bottom-right Mauve/Sky corner bracket
-    Rectangle { x: parent.width - 6px; y: parent.height - 0.5px; width: 7px; height: 1.5px; background: Theme.soul; }
-    Rectangle { x: parent.width - 0.5px; y: parent.height - 6px; width: 1.5px; height: 7px; background: Theme.soul; }
+    Rectangle { x: -1px; y: -1px; width: 9px; height: 1.5px; background: Theme.accent; }
+    Rectangle { x: -1px; y: -1px; width: 1.5px; height: 9px; background: Theme.accent; }
+    Rectangle { x: parent.width - 8px; y: parent.height - 0.5px; width: 9px; height: 1.5px; background: Theme.soul; }
+    Rectangle { x: parent.width - 0.5px; y: parent.height - 8px; width: 1.5px; height: 9px; background: Theme.soul; }
 
     @children
 }
 
+// Recessed L-1 OLED Display Well (.vk-oled)
 export component OledWell inherits Rectangle {
     background: Theme.surface_oled;
     border-radius: 0px;
     border-width: 1px;
     border-color: Theme.seam;
 
-    // Subtle recessed top edge shadow
     Rectangle {
         x: 1px;
         y: 1px;
         width: parent.width - 2px;
         height: 2px;
-        background: #00000070;
+        background: #00000080;
     }
 
     @children
 }
 
-export component Card inherits Rectangle {
-    in property <bool> hero: false;
-    in property <bool> crosshairs: false;
+// Architectural Swiss Outer Frame (.vk-frame) with 4 corner crosshairs (+) and 1px shared seam grid
+export component SwissFrame inherits Rectangle {
     in property <bool> accent_crosshairs: false;
-    in property <brush> card_bg: hero ? Theme.grad_hero : Theme.grad_cell;
-    in property <color> card_border: Theme.seam_strong;
+    in property <color> frame_border: Theme.seam_strong;
 
-    background: card_bg;
+    background: Theme.seam;
     border-radius: 0px;
     border-width: 1px;
-    border-color: card_border;
+    border-color: root.frame_border;
 
-    // Top specular bevel OR 1.5px Sky -> Mauve hero light beam (strictly 1 hero per screen)
+    VerticalLayout {
+        padding: 1px;
+        spacing: 1px;
+        @children
+    }
+
+    Crosshair {
+        x: -5px; y: -5px;
+        cross_color: root.accent_crosshairs ? Theme.accent : Theme.text_dim;
+    }
+    Crosshair {
+        x: parent.width - 6px; y: -5px;
+        cross_color: root.accent_crosshairs ? Theme.accent : Theme.text_dim;
+    }
+    Crosshair {
+        x: -5px; y: parent.height - 6px;
+        cross_color: root.accent_crosshairs ? Theme.soul : Theme.text_dim;
+    }
+    Crosshair {
+        x: parent.width - 6px; y: parent.height - 6px;
+        cross_color: root.accent_crosshairs ? Theme.soul : Theme.text_dim;
+    }
+}
+
+// Machined Obsidian Cell (.vk-cell / .vk-cell--hero) inside a SwissFrame
+export component MatrixCell inherits Rectangle {
+    in property <bool> hero: false;
+    in property <brush> cell_bg: hero ? Theme.grad_hero : Theme.grad_cell;
+
+    background: root.cell_bg;
+    border-radius: 0px;
+
+    // Top specular bevel OR 1.5px Sky -> Mauve beam (strictly 1 hero per screen)
     Rectangle {
-        x: 1px;
+        x: 0px;
         y: 0px;
-        width: parent.width - 2px;
+        width: parent.width;
         height: root.hero ? 1.5px : 1px;
         background: root.hero ? Theme.grad_beam : Theme.specular_top;
     }
 
     @children
-
-    if root.crosshairs: Crosshair {
-        x: -4px;
-        y: -4px;
-        cross_color: root.accent_crosshairs ? Theme.accent : Theme.text_dim;
-    }
-    if root.crosshairs: Crosshair {
-        x: parent.width - 5px;
-        y: -4px;
-        cross_color: root.accent_crosshairs ? Theme.accent : Theme.text_dim;
-    }
-    if root.crosshairs: Crosshair {
-        x: -4px;
-        y: parent.height - 5px;
-        cross_color: root.accent_crosshairs ? Theme.soul : Theme.text_dim;
-    }
-    if root.crosshairs: Crosshair {
-        x: parent.width - 5px;
-        y: parent.height - 5px;
-        cross_color: root.accent_crosshairs ? Theme.soul : Theme.text_dim;
-    }
 }
 
-export component SectionHeader inherits VerticalLayout {
-    in property <string> tag: "";
-    in property <string> title;
-    in property <string> subtitle: "";
-    spacing: 4px;
+// Architectural Sub-Bar inside a SwissFrame (.ds-bar)
+export component CellBar inherits Rectangle {
+    in property <string> label;
+    in property <string> right_text: "";
+    in property <color> right_color: Theme.text_dim;
+    in property <bool> bracketed: false;
 
-    if root.tag != "": HorizontalLayout {
-        spacing: 4px;
-        Text {
-            text: "[ " + root.tag + " ]";
-            font-family: Theme.font_mono;
-            color: Theme.text_dim;
-            font-size: 10.5px;
-            font-weight: 600;
-            letter-spacing: 0.7px;
-        }
-    }
-    Text {
-        text: root.title;
-        font-family: Theme.font_sans;
-        color: Theme.text_primary;
-        font-size: 15.5px;
-        font-weight: 700;
-    }
-    if root.subtitle != "": Text {
-        text: root.subtitle;
-        font-family: Theme.font_sans;
-        color: Theme.text_muted;
-        font-size: 12px;
-        wrap: word-wrap;
-    }
-}
-
-export component Badge inherits Rectangle {
-    in property <string> text;
-    in property <color> badge_color: Theme.accent;
-
-    background: badge_color.with-alpha(0.11);
-    border-radius: 0px;
-    border-width: 1px;
-    border-color: badge_color.with-alpha(0.42);
-    height: 21px;
+    background: Theme.surface_header;
+    height: 36px;
 
     HorizontalLayout {
-        padding-left: 7px;
-        padding-right: 7px;
-        alignment: center;
+        padding-left: 16px;
+        padding-right: 16px;
+        alignment: space-between;
         Text {
-            text: root.text;
+            text: root.bracketed ? ("[ " + root.label + " ]") : root.label;
             font-family: Theme.font_mono;
-            color: badge_color;
-            font-size: 10.5px;
+            color: Theme.text_dim;
+            font-size: Theme.size_xs;
+            font-weight: 600;
+            letter-spacing: 0.8px;
+            vertical-alignment: center;
+        }
+        if root.right_text != "": Text {
+            text: root.right_text;
+            font-family: Theme.font_mono;
+            color: root.right_color;
+            font-size: Theme.size_xs;
             font-weight: 600;
             letter-spacing: 0.5px;
             vertical-alignment: center;
@@ -217,36 +210,162 @@ export component Badge inherits Rectangle {
     }
 }
 
+// Unified Screen Title Bar (.ds-sec-head) — top of every tab
+export component PageHeader inherits HorizontalLayout {
+    in property <string> index_num;
+    in property <string> title;
+    in property <string> right_meta: "";
+    in property <color> right_color: Theme.text_dim;
+
+    alignment: space-between;
+    padding-bottom: 2px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.index_num + " //";
+            font-family: Theme.font_mono;
+            color: Theme.accent;
+            font-size: 16px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.title;
+            font-family: Theme.font_sans;
+            color: Theme.text_primary;
+            font-size: Theme.size_page;
+            font-weight: 700;
+            letter-spacing: -0.4px;
+            vertical-alignment: center;
+        }
+    }
+
+    if root.right_meta != "": Text {
+        text: root.right_meta;
+        font-family: Theme.font_mono;
+        color: root.right_color;
+        font-size: Theme.size_xs;
+        font-weight: 600;
+        letter-spacing: 0.7px;
+        vertical-alignment: center;
+    }
+}
+
+// Canonical Neutral-First Tag (.vk-tag)
+// variant: 0=neutral, 1=sky, 2=soul, 3=telemetry, 4=ok, 5=warn, 6=danger
+export component Tag inherits Rectangle {
+    in property <string> text;
+    in property <int> variant: 0;
+    in property <bool> show_lamp: false;
+
+    property <color> fg: variant == 1 ? Theme.accent
+        : variant == 2 ? Theme.soul
+        : variant == 3 ? Theme.telemetry
+        : variant == 4 ? Theme.success
+        : variant == 5 ? Theme.warning
+        : variant == 6 ? Theme.danger
+        : Theme.text_muted;
+
+    property <color> bg: variant == 0 ? #11111bad : fg.with-alpha(0.11);
+    property <color> bd: variant == 0 ? Theme.seam_strong : fg.with-alpha(0.42);
+
+    background: bg;
+    border-radius: 0px;
+    border-width: 1px;
+    border-color: bd;
+    height: 24px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: center;
+
+        if root.show_lamp: StatusDiode {
+            y: 9px;
+            diode_color: variant == 0 ? Theme.text_faint : fg;
+        }
+
+        Text {
+            text: root.text;
+            font-family: Theme.font_mono;
+            color: fg;
+            font-size: Theme.size_xs;
+            font-weight: 600;
+            letter-spacing: 0.6px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Semantic Alert Box (.vk-alert) with 3px left rail
+// variant: 1=sky, 2=soul, 4=ok, 5=warn, 6=danger
+export component AlertBox inherits Rectangle {
+    in property <int> variant: 1;
+    property <color> rail_color: variant == 2 ? Theme.soul
+        : variant == 4 ? Theme.success
+        : variant == 5 ? Theme.warning
+        : variant == 6 ? Theme.danger
+        : Theme.accent;
+
+    background: Theme.surface_elevated;
+    border-radius: 0px;
+    border-width: 1px;
+    border-color: variant == 1 ? Theme.seam_strong : rail_color.with-alpha(0.40);
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 3px;
+        height: parent.height;
+        background: rail_color;
+    }
+
+    HorizontalLayout {
+        padding-left: 3px;
+        @children
+    }
+}
+
+// Tactile Keycap Button (.vk-btn)
 export component KeycapButton inherits Rectangle {
     in property <string> text;
-    in property <bool> primary: false;
-    in property <bool> danger: false;
-    in property <bool> active: false;
-    in property <bool> soul: false;
+    in property <bool> primary: false;   // .vk-btn--ink (solid #cdd6f4 -> Sky hover)
+    in property <bool> active: false;    // .vk-btn--signal (Sky tint + border)
+    in property <bool> soul: false;      // .vk-btn--soul (Mauve tint + border)
+    in property <bool> ghost: false;     // .vk-btn--ghost
+    in property <bool> danger: false;    // .vk-btn--danger
+    in property <bool> small: false;     // .vk-btn--sm (28px)
     in property <bool> enabled: true;
     callback clicked();
 
-    height: 32px;
+    height: small ? 28px : 36px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
     border-radius: 0px;
     background: !enabled ? Theme.surface_panel
-        : danger ? (ta.has-hover ? Theme.danger.with-alpha(0.16) : transparent)
+        : danger ? (ta.has-hover ? Theme.danger.with-alpha(0.14) : transparent)
         : primary ? (ta.has-hover ? Theme.accent : Theme.text_primary)
         : soul ? (ta.has-hover ? Theme.soul : Theme.soul.with-alpha(0.10))
-        : active ? Theme.accent.with-alpha(0.12)
+        : active ? (ta.has-hover ? Theme.accent : Theme.accent.with-alpha(0.11))
+        : ghost ? (ta.has-hover ? Theme.hover_wash : transparent)
         : (ta.has-hover ? Theme.surface_control : Theme.grad_keycap);
     border-width: 1px;
     border-color: !enabled ? Theme.seam
-        : danger ? (ta.has-hover ? Theme.danger : Theme.danger.with-alpha(0.45))
+        : danger ? (ta.has-hover ? Theme.danger : Theme.danger.with-alpha(0.42))
         : primary ? (ta.has-hover ? Theme.accent : Theme.text_primary)
-        : soul ? (ta.has-hover ? Theme.soul : Theme.soul.with-alpha(0.45))
-        : active ? Theme.accent.with-alpha(0.55)
-        : (ta.has-hover ? Theme.accent.with-alpha(0.55) : Theme.seam_strong);
+        : soul ? (ta.has-hover ? Theme.soul : Theme.soul.with-alpha(0.42))
+        : active ? Theme.accent.with-alpha(0.48)
+        : ghost ? (ta.has-hover ? Theme.seam_strong : Theme.seam)
+        : (ta.has-hover ? Theme.accent.with-alpha(0.48) : Theme.seam_strong);
     opacity: enabled ? 1.0 : 0.42;
     animate background { duration: 140ms; }
     animate border-color { duration: 140ms; }
 
-    // Top specular line on standard keycaps
-    if !primary && !danger && enabled: Rectangle {
+    if !primary && !danger && !ghost && enabled: Rectangle {
         x: 1px;
         y: 1px;
         width: parent.width - 2px;
@@ -261,8 +380,8 @@ export component KeycapButton inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: small ? 10px : 15px;
+        padding-right: small ? 10px : 15px;
         alignment: center;
         Text {
             text: root.text;
@@ -270,24 +389,130 @@ export component KeycapButton inherits Rectangle {
             color: primary ? Theme.text_on_accent
                 : danger ? Theme.danger
                 : soul ? (ta.has-hover ? Theme.text_on_accent : Theme.soul)
-                : active ? Theme.accent
+                : active ? (ta.has-hover ? Theme.text_on_accent : Theme.accent)
+                : ghost ? (ta.has-hover ? Theme.text_primary : Theme.text_muted)
                 : (ta.has-hover ? Theme.accent : Theme.text_primary);
-            font-size: 11.5px;
+            font-size: small ? Theme.size_xs : Theme.size_mono;
             font-weight: primary ? 700 : 600;
-            letter-spacing: 0.4px;
+            letter-spacing: 0.45px;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
     }
 }
 
+// Recessed Segmented Control Strip (.ds-theme-strip) — replaces scattered active buttons
+export component SegStrip inherits Rectangle {
+    background: Theme.seam;
+    border-radius: 0px;
+    border-width: 1px;
+    border-color: Theme.seam_strong;
+    height: 34px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    HorizontalLayout {
+        padding: 1px;
+        spacing: 1px;
+        @children
+    }
+}
+
+export component SegItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    in property <bool> soul: false;
+    callback clicked();
+
+    background: active
+        ? (soul ? Theme.soul.with-alpha(0.14) : Theme.accent.with-alpha(0.14))
+        : (ta.has-hover ? Theme.surface_panel : Theme.surface_oled);
+    animate background { duration: 140ms; }
+
+    // Bottom 2px indicator on active segment
+    Rectangle {
+        x: 0px;
+        y: parent.height - 2px;
+        width: parent.width;
+        height: 2px;
+        background: active ? (soul ? Theme.soul : Theme.accent) : transparent;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        Text {
+            text: root.text;
+            font-family: Theme.font_mono;
+            color: active
+                ? (soul ? Theme.soul : Theme.accent)
+                : (ta.has-hover ? Theme.text_primary : Theme.text_muted);
+            font-size: Theme.size_xs;
+            font-weight: 600;
+            letter-spacing: 0.45px;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+// Swiss Key-Value Spec Row (.vk-spec-row)
+export component SpecRow inherits Rectangle {
+    in property <string> key_text;
+    in property <string> value_text;
+    in property <color> value_color: Theme.text_primary;
+    in property <bool> last: false;
+
+    height: 32px;
+    background: transparent;
+
+    HorizontalLayout {
+        alignment: space-between;
+        spacing: 12px;
+        Text {
+            text: root.key_text;
+            font-family: Theme.font_mono;
+            color: Theme.text_dim;
+            font-size: Theme.size_mono;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value_text;
+            font-family: Theme.font_mono;
+            color: root.value_color;
+            font-size: Theme.size_mono;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            overflow: elide;
+        }
+    }
+
+    if !root.last: Rectangle {
+        x: 0px;
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.seam;
+    }
+}
+
+// Tactile Toggle Switch (.vk-switch)
 export component ToggleSwitch inherits Rectangle {
     in-out property <bool> checked;
     in property <string> label;
     in property <string> description: "";
     callback toggled(bool);
 
-    height: description == "" ? 30px : 44px;
+    min-height: description == "" ? 34px : 52px;
     background: transparent;
 
     ta := TouchArea {
@@ -299,24 +524,27 @@ export component ToggleSwitch inherits Rectangle {
     }
 
     HorizontalLayout {
-        spacing: 12px;
+        spacing: 14px;
         alignment: space-between;
 
         VerticalLayout {
             alignment: center;
-            spacing: 2px;
+            spacing: 3px;
+            horizontal-stretch: 1;
             Text {
                 text: root.label;
                 font-family: Theme.font_sans;
                 color: ta.has-hover ? Theme.text_primary : Theme.text_secondary;
-                font-size: 13px;
+                font-size: Theme.size_ui;
                 font-weight: 500;
+                wrap: word-wrap;
             }
             if root.description != "": Text {
                 text: root.description;
                 font-family: Theme.font_sans;
                 color: Theme.text_dim;
-                font-size: 11px;
+                font-size: Theme.size_sm;
+                font-weight: 400;
                 wrap: word-wrap;
             }
         }
@@ -328,10 +556,10 @@ export component ToggleSwitch inherits Rectangle {
                 text: root.checked ? "ON" : "OFF";
                 font-family: Theme.font_mono;
                 color: root.checked ? Theme.accent : Theme.text_faint;
-                font-size: 10.5px;
+                font-size: Theme.size_xs;
                 font-weight: 600;
                 vertical-alignment: center;
-                width: 24px;
+                width: 26px;
                 horizontal-alignment: right;
             }
             Rectangle {
@@ -345,9 +573,9 @@ export component ToggleSwitch inherits Rectangle {
                 animate border-color { duration: 140ms; }
 
                 Rectangle {
-                    x: root.checked ? 21px : 3px;
+                    x: root.checked ? 22px : 3px;
                     y: 3px;
-                    width: 16px;
+                    width: 14px;
                     height: 14px;
                     border-radius: 0px;
                     background: root.checked ? Theme.accent : Theme.text_faint;
@@ -359,6 +587,7 @@ export component ToggleSwitch inherits Rectangle {
     }
 }
 
+// Sidebar Navigation Row (1px matrix cell with 3px Sky signal rail)
 export component NavItem inherits Rectangle {
     in property <string> index_label: "01";
     in property <string> label;
@@ -366,15 +595,12 @@ export component NavItem inherits Rectangle {
     in property <bool> selected: false;
     callback clicked();
 
-    height: 36px;
+    height: 42px;
     border-radius: 0px;
     background: selected ? Theme.surface_elevated
-        : (ta.has-hover ? Theme.hover_wash : transparent);
-    border-width: selected ? 1px : 0px;
-    border-color: Theme.seam_strong;
+        : (ta.has-hover ? Theme.hover_wash : Theme.surface_panel);
     animate background { duration: 140ms; }
 
-    // 3px Sky left signal rail
     Rectangle {
         x: 0px;
         y: 0px;
@@ -389,40 +615,41 @@ export component NavItem inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 10px;
-        spacing: 8px;
+        padding-left: 14px;
+        padding-right: 12px;
+        spacing: 10px;
         alignment: space-between;
 
         HorizontalLayout {
-            spacing: 9px;
+            spacing: 10px;
             Text {
                 text: root.index_label;
                 font-family: Theme.font_mono;
-                color: selected ? Theme.accent : Theme.text_faint;
-                font-size: 10.5px;
+                color: selected ? Theme.accent : Theme.text_dim;
+                font-size: Theme.size_xs;
                 font-weight: 600;
                 vertical-alignment: center;
-                width: 18px;
+                width: 20px;
             }
             Text {
                 text: root.label;
                 font-family: Theme.font_sans;
                 color: selected ? Theme.text_primary : (ta.has-hover ? Theme.text_primary : Theme.text_muted);
-                font-size: 13px;
+                font-size: Theme.size_ui;
                 font-weight: selected ? 600 : 500;
                 vertical-alignment: center;
             }
         }
 
-        if root.badge_text != "": Badge {
+        if root.badge_text != "": Tag {
             text: root.badge_text;
-            badge_color: Theme.accent;
-            y: 7px;
+            variant: 1;
+            y: 9px;
         }
     }
 }
 
+// Recessed OLED Text Input (.vk-input)
 export component StyledInput inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
@@ -430,21 +657,31 @@ export component StyledInput inherits Rectangle {
     callback accepted(string);
     callback edited(string);
 
-    height: 32px;
+    height: 36px;
     border-radius: 0px;
     background: Theme.surface_oled;
     border-width: 1px;
     border-color: le.has-focus ? Theme.accent : Theme.seam_strong;
     animate border-color { duration: 140ms; }
 
+    // Recessed top edge
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 2px;
+        background: #00000060;
+    }
+
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: 12px;
+        padding-right: 12px;
         le := TextInput {
             text <=> root.text;
             font-family: root.mono ? Theme.font_mono : Theme.font_sans;
             color: Theme.text_primary;
-            font-size: root.mono ? 12px : 13px;
+            font-size: root.mono ? Theme.size_sm : Theme.size_ui;
+            font-weight: 400;
             vertical-alignment: center;
             single-line: true;
             accepted => { root.accepted(self.text); }
@@ -453,11 +690,11 @@ export component StyledInput inherits Rectangle {
     }
 
     if root.text == "" && root.placeholder != "": Text {
-        x: 11px;
+        x: 13px;
         text: root.placeholder;
         font-family: root.mono ? Theme.font_mono : Theme.font_sans;
         color: Theme.text_faint;
-        font-size: root.mono ? 11.5px : 12.5px;
+        font-size: root.mono ? Theme.size_sm : Theme.size_ui;
         vertical-alignment: center;
     }
 }

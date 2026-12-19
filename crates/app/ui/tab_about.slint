@@ -1,107 +1,105 @@
-import { Theme, Card, Badge, KeycapButton, OledWell, ArtFrame } from "theme.slint";
+import { Theme, SwissFrame, MatrixCell, CellBar, PageHeader, Tag, KeycapButton, OledWell, ArtFrame, SpecRow } from "theme.slint";
 
 export component TabAbout inherits VerticalLayout {
     callback open_url(string);
 
-    spacing: 12px;
+    spacing: 14px;
 
-    Card {
-        hero: true;
-        crosshairs: true;
+    PageHeader {
+        index_num: "06";
+        title: "О программе";
+        right_meta: "VOKIRY // SWISS OBSIDIAN V1.0";
+        right_color: Theme.accent;
+    }
+
+    SwissFrame {
         accent_crosshairs: true;
 
-        VerticalLayout {
-            padding: 22px;
-            spacing: 16px;
+        CellBar {
+            label: "CHATSYNTH // SYSTEM SPECIFICATION";
+            right_text: "V0.1.0 · RUST + SLINT";
+            right_color: Theme.telemetry;
+        }
 
-            HorizontalLayout {
-                spacing: 16px;
-                ArtFrame {
-                    width: 48px;
-                    height: 48px;
-                    Image {
-                        source: @image-url("../assets/brand/vokiry-mark.svg");
-                        width: 28px;
-                        height: 28px;
-                        x: 10px;
-                        y: 10px;
+        MatrixCell {
+            hero: true;
+            VerticalLayout {
+                padding: 22px;
+                spacing: 18px;
+
+                HorizontalLayout {
+                    spacing: 16px;
+                    ArtFrame {
+                        width: 52px;
+                        height: 52px;
+                        Image {
+                            source: @image-url("../assets/brand/vokiry-mark.svg");
+                            width: 30px;
+                            height: 30px;
+                            x: 11px;
+                            y: 11px;
+                        }
                     }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 4px;
-                    HorizontalLayout {
-                        spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 5px;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            Text {
+                                text: "CHATSYNTH";
+                                font-family: Theme.font_display;
+                                color: Theme.text_primary;
+                                font-size: 24px;
+                                font-weight: 700;
+                                letter-spacing: -0.8px;
+                            }
+                            Tag {
+                                text: "GLACIAL HARMONY";
+                                variant: 1;
+                                y: 3px;
+                            }
+                        }
                         Text {
-                            text: "CHATSYNTH";
-                            font-family: Theme.font_display;
-                            color: Theme.text_primary;
-                            font-size: 22px;
-                            font-weight: 700;
-                            letter-spacing: -0.6px;
-                        }
-                        Badge {
-                            text: "V0.1.0";
-                            badge_color: Theme.accent;
-                            y: 3px;
+                            text: "Лёгкая нативная читалка Twitch-чата на Rust с выводом озвучки в виртуальный кабель и мониторингом.";
+                            font-family: Theme.font_sans;
+                            color: Theme.text_secondary;
+                            font-size: Theme.size_base;
+                            wrap: word-wrap;
                         }
                     }
-                    Text {
-                        text: "Vokiry Ecosystem // Swiss Obsidian UI";
-                        font-family: Theme.font_mono;
-                        color: Theme.text_dim;
-                        font-size: 11px;
+                }
+
+                OledWell {
+                    VerticalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+                        SpecRow { key_text: "DEDICATION"; value_text: "Создано для sewsnek"; value_color: Theme.soul; }
+                        SpecRow { key_text: "UI FRAMEWORK"; value_text: "Made with Slint"; value_color: Theme.text_primary; }
+                        SpecRow { key_text: "TWITCH TRANSPORT"; value_text: "IRC over WebSocket (anonymous + tags + CLEARMSG/CLEARCHAT)"; value_color: Theme.text_secondary; }
+                        SpecRow { key_text: "CLOUD TTS"; value_text: "YandexTTS · 13 voices · Pure-Rust Ogg/Opus"; value_color: Theme.telemetry; }
+                        SpecRow { key_text: "LOCAL TTS"; value_text: "sherpa-onnx CPU · Piper VITS / Kokoro / Matcha"; value_color: Theme.telemetry; }
+                        SpecRow { key_text: "EMOTE FILTER"; value_text: "Twitch · 7TV · BetterTTV · FrankerFaceZ"; value_color: Theme.text_secondary; last: true; }
                     }
                 }
-            }
 
-            Text {
-                text: "Лёгкая нативная читалка Twitch-чата на Rust с выводом озвучки в виртуальное аудиоустройство (VB-Cable) и параллельным мониторингом в наушники.";
-                font-family: Theme.font_sans;
-                color: Theme.text_secondary;
-                font-size: 13.5px;
-                wrap: word-wrap;
-            }
-
-            Rectangle { height: 1px; background: Theme.seam; }
-
-            HorizontalLayout {
-                spacing: 24px;
-                VerticalLayout {
-                    spacing: 3px;
-                    Text { text: "[ DEDICATION ]"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: 10.5px; font-weight: 600; }
-                    Text { text: "Создано для sewsnek"; font-family: Theme.font_sans; color: Theme.soul; font-size: 14px; font-weight: 700; }
-                }
-                VerticalLayout {
-                    spacing: 3px;
-                    Text { text: "[ UI ENGINE ]"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: 10.5px; font-weight: 600; }
-                    Text { text: "Made with Slint"; font-family: Theme.font_sans; color: Theme.text_primary; font-size: 13.5px; font-weight: 600; }
-                }
-            }
-
-            OledWell {
-                VerticalLayout {
-                    padding: 12px;
-                    spacing: 6px;
-                    Text { text: "[ ARCHITECTURE SPECS ]"; font-family: Theme.font_mono; color: Theme.telemetry; font-size: 10.5px; font-weight: 700; }
-                    Text { text: "01 · Twitch IRC over WebSocket (анонимное чтение + бейджи, награды, эмоуты, CLEARMSG/CLEARCHAT)"; font-family: Theme.font_sans; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
-                    Text { text: "02 · YandexTTS (uniproxy WebSocket + встроенный pure-Rust декодер Ogg/Opus)"; font-family: Theme.font_sans; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
-                    Text { text: "03 · Локальный синтез: sherpa-onnx (модели Piper VITS, Kokoro, Matcha на CPU)"; font-family: Theme.font_sans; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
-                    Text { text: "04 · Очистка эмоутов: Twitch, 7TV, BTTV, FrankerFaceZ"; font-family: Theme.font_sans; color: Theme.text_secondary; font-size: 12px; wrap: word-wrap; }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-                KeycapButton {
-                    text: "SHERPA-ONNX MODELS ↗";
-                    clicked => { root.open_url("https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"); }
-                }
-                KeycapButton {
-                    text: "VB-AUDIO VIRTUAL CABLE ↗";
-                    clicked => { root.open_url("https://vb-audio.com/Cable/"); }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    KeycapButton {
+                        text: "SHERPA-ONNX MODELS ↗";
+                        clicked => { root.open_url("https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models"); }
+                    }
+                    KeycapButton {
+                        text: "VB-AUDIO VIRTUAL CABLE ↗";
+                        clicked => { root.open_url("https://vb-audio.com/Cable/"); }
+                    }
                 }
             }
         }
     }
+
+    Rectangle { vertical-stretch: 1; }
 }

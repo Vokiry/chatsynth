@@ -138,6 +138,8 @@ pub struct ModerationConfig {
     pub only_channel_points: bool,
     /// Optional specific reward UUID when `only_channel_points` is enabled.
     pub only_reward_id: Option<String>,
+    /// Optional human-readable label for the bound reward (e.g. "Озвучка 500 баллов").
+    pub only_reward_label: Option<String>,
     pub min_bits: u32,
     pub only_highlighted: bool,
     pub skip_first_msg: bool,
@@ -176,6 +178,7 @@ impl Default for ModerationConfig {
             access_level: AccessLevel::Everyone,
             only_channel_points: false,
             only_reward_id: None,
+            only_reward_label: None,
             min_bits: 0,
             only_highlighted: false,
             skip_first_msg: false,

@@ -1,10 +1,11 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Card, KeycapButton, StyledInput, Badge, OledWell, ArtFrame, StatusDiode } from "theme.slint";
+import { Theme, SwissFrame, MatrixCell, CellBar, KeycapButton, SegStrip, SegItem, StyledInput, Tag, OledWell, ArtFrame, StatusDiode } from "theme.slint";
 import { DeviceRow } from "types.slint";
 
 export component OnboardingOverlay inherits Rectangle {
     in-out property <int> step: 0;
     in-out property <string> channel_input;
+    in-out property <bool> only_channel_points: false;
     in-out property <int> engine_index: 0; // 0 = Yandex, 1 = Local
     in-out property <int> voice_mode_index: 1; // 0 = Single, 1 = Hash, 2 = Random
     in property <[DeviceRow]> devices;
@@ -27,262 +28,288 @@ export component OnboardingOverlay inherits Rectangle {
         HorizontalLayout {
             alignment: center;
 
-            Card {
-                width: 640px;
-                hero: true;
-                crosshairs: true;
+            SwissFrame {
+                width: 680px;
                 accent_crosshairs: true;
 
-                VerticalLayout {
-                    padding: 24px;
-                    spacing: 18px;
+                CellBar {
+                    label: "CHATSYNTH // ПЕРВИЧНАЯ НАСТРОЙКА";
+                    right_text: "STEP 0" + (root.step + 1) + " / 03";
+                    right_color: Theme.accent;
+                }
 
-                    HorizontalLayout {
-                        alignment: space-between;
+                MatrixCell {
+                    hero: true;
+
+                    VerticalLayout {
+                        padding: 24px;
+                        spacing: 18px;
+
                         HorizontalLayout {
                             spacing: 14px;
                             ArtFrame {
-                                width: 42px;
-                                height: 42px;
+                                width: 44px;
+                                height: 44px;
                                 Image {
                                     source: @image-url("../assets/brand/vokiry-mark.svg");
                                     width: 24px;
                                     height: 24px;
-                                    x: 9px;
-                                    y: 9px;
+                                    x: 10px;
+                                    y: 10px;
                                 }
                             }
                             VerticalLayout {
                                 alignment: center;
-                                spacing: 3px;
+                                spacing: 4px;
                                 Text {
                                     text: "CHATSYNTH";
                                     font-family: Theme.font_display;
                                     color: Theme.text_primary;
-                                    font-size: 20px;
+                                    font-size: 22px;
                                     font-weight: 700;
                                     letter-spacing: -0.6px;
                                 }
                                 Text {
-                                    text: "Первичная настройка · 3 шага до запуска";
+                                    text: "Читалка чата Twitch в виртуальный микрофон · 3 шага до запуска";
                                     font-family: Theme.font_sans;
                                     color: Theme.text_muted;
-                                    font-size: 12.5px;
+                                    font-size: Theme.size_sm;
                                 }
                             }
                         }
-                        Badge {
-                            text: "STEP 0" + (root.step + 1) + " / 03";
-                            badge_color: Theme.accent;
-                            y: 10px;
-                        }
-                    }
 
-                    // 0px Swiss step progress bar
-                    HorizontalLayout {
-                        spacing: 2px;
-                        for idx in [0, 1, 2]: Rectangle {
-                            height: 3px;
-                            border-radius: 0px;
-                            background: idx <= root.step ? Theme.accent : Theme.seam_strong;
-                            animate background { duration: 140ms; }
-                        }
-                    }
-
-                    if root.step == 0: VerticalLayout {
-                        spacing: 12px;
-                        Text {
-                            text: "[ 01 · TWITCH CHANNEL ]";
-                            font-family: Theme.font_mono;
-                            color: Theme.text_dim;
-                            font-size: 11px;
-                            font-weight: 600;
-                            letter-spacing: 0.7px;
-                        }
-                        Text {
-                            text: "К какому каналу подключиться?";
-                            font-family: Theme.font_sans;
-                            color: Theme.text_primary;
-                            font-size: 16px;
-                            font-weight: 700;
-                        }
-                        Text {
-                            text: "Авторизация не требуется — программа читает публичный чат. Можно ввести ник или ссылку на канал.";
-                            font-family: Theme.font_sans;
-                            color: Theme.text_muted;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                        }
-                        StyledInput {
-                            text <=> root.channel_input;
-                            mono: true;
-                            placeholder: "sewsnek или twitch.tv/sewsnek";
-                            accepted => {
-                                if root.channel_input != "" {
-                                    root.step = 1;
-                                }
-                            }
-                        }
-                    }
-
-                    if root.step == 1: VerticalLayout {
-                        spacing: 12px;
-                        Text {
-                            text: "[ 02 · SYNTHESIS ENGINE ]";
-                            font-family: Theme.font_mono;
-                            color: Theme.text_dim;
-                            font-size: 11px;
-                            font-weight: 600;
-                            letter-spacing: 0.7px;
-                        }
-                        Text {
-                            text: "Выберите движок синтеза и режим голосов";
-                            font-family: Theme.font_sans;
-                            color: Theme.text_primary;
-                            font-size: 16px;
-                            font-weight: 700;
-                        }
-                        // 1px Swiss seam matrix for engine cards
-                        Rectangle {
-                            background: Theme.seam_strong;
-                            HorizontalLayout {
-                                padding: 1px;
-                                spacing: 1px;
-                                Rectangle {
-                                    horizontal-stretch: 1;
-                                    background: root.engine_index == 0 ? Theme.surface_elevated : Theme.surface_panel;
-                                    Rectangle {
-                                        x: 0px; y: 0px; width: parent.width; height: 2px;
-                                        background: root.engine_index == 0 ? Theme.accent : transparent;
-                                    }
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.engine_index = 0; }
-                                    }
-                                    VerticalLayout {
-                                        padding: 14px;
-                                        spacing: 6px;
-                                        Text { text: "YandexTTS · ONLINE"; font-family: Theme.font_mono; color: root.engine_index == 0 ? Theme.accent : Theme.text_primary; font-size: 12px; font-weight: 700; }
-                                        Text { text: "13 готовых русских голосов сразу из коробки. Требует интернет."; font-family: Theme.font_sans; color: Theme.text_muted; font-size: 12px; wrap: word-wrap; }
-                                    }
-                                }
-                                Rectangle {
-                                    horizontal-stretch: 1;
-                                    background: root.engine_index == 1 ? Theme.surface_elevated : Theme.surface_panel;
-                                    Rectangle {
-                                        x: 0px; y: 0px; width: parent.width; height: 2px;
-                                        background: root.engine_index == 1 ? Theme.accent : transparent;
-                                    }
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.engine_index = 1; }
-                                    }
-                                    VerticalLayout {
-                                        padding: 14px;
-                                        spacing: 6px;
-                                        Text { text: "SHERPA-ONNX · LOCAL"; font-family: Theme.font_mono; color: root.engine_index == 1 ? Theme.accent : Theme.text_primary; font-size: 12px; font-weight: 700; }
-                                        Text { text: "Офлайн на CPU. Модели Piper / Kokoro скачиваются во вкладке «Библиотека»."; font-family: Theme.font_sans; color: Theme.text_muted; font-size: 12px; wrap: word-wrap; }
-                                    }
-                                }
-                            }
-                        }
-                        Text {
-                            text: "РЕЖИМ НАЗНАЧЕНИЯ ГОЛОСОВ:";
-                            font-family: Theme.font_mono;
-                            color: Theme.text_dim;
-                            font-size: 10.5px;
-                            font-weight: 600;
-                            letter-spacing: 0.6px;
-                        }
+                        // 0px Swiss step progress
                         HorizontalLayout {
-                            spacing: 6px;
-                            KeycapButton { text: "ОДИН ГОЛОС"; active: root.voice_mode_index == 0; clicked => { root.voice_mode_index = 0; } }
-                            KeycapButton { text: "ХЭШ ПО НИКУ"; active: root.voice_mode_index == 1; clicked => { root.voice_mode_index = 1; } }
-                            KeycapButton { text: "СЛУЧАЙНЫЙ"; active: root.voice_mode_index == 2; clicked => { root.voice_mode_index = 2; } }
+                            spacing: 2px;
+                            for idx in [0, 1, 2]: Rectangle {
+                                height: 3px;
+                                border-radius: 0px;
+                                background: idx <= root.step ? Theme.accent : Theme.seam_strong;
+                                animate background { duration: 140ms; }
+                            }
                         }
-                    }
 
-                    if root.step == 2: VerticalLayout {
-                        spacing: 12px;
-                        Text {
-                            text: "[ 03 · AUDIO OUTPUT ]";
-                            font-family: Theme.font_mono;
-                            color: Theme.text_dim;
-                            font-size: 11px;
-                            font-weight: 600;
-                            letter-spacing: 0.7px;
-                        }
-                        Text {
-                            text: "Куда выводить синтезированный голос?";
-                            font-family: Theme.font_sans;
-                            color: Theme.text_primary;
-                            font-size: 16px;
-                            font-weight: 700;
-                        }
-                        OledWell {
+                        if root.step == 0: VerticalLayout {
+                            spacing: 14px;
+                            Text {
+                                text: "К какому каналу Twitch подключиться?";
+                                font-family: Theme.font_sans;
+                                color: Theme.text_primary;
+                                font-size: Theme.size_card;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "Авторизация не требуется — программа читает публичный чат. Введите ник канала или ссылку.";
+                                font-family: Theme.font_sans;
+                                color: Theme.text_muted;
+                                font-size: Theme.size_ui;
+                                wrap: word-wrap;
+                            }
+                            StyledInput {
+                                text <=> root.channel_input;
+                                mono: true;
+                                placeholder: "sewsnek или twitch.tv/sewsnek";
+                                accepted => {
+                                    if root.channel_input != "" {
+                                        root.step = 1;
+                                    }
+                                }
+                            }
+
                             VerticalLayout {
-                                padding: 12px;
                                 spacing: 8px;
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    StatusDiode {
-                                        y: 5px;
-                                        diode_color: root.has_virtual_cable ? Theme.success : Theme.warning;
-                                    }
-                                    Text {
-                                        text: root.has_virtual_cable
-                                            ? "Виртуальный кабель обнаружен — выберите его ниже."
-                                            : "Виртуальный кабель не найден (рекомендуется VB-Audio Virtual Cable).";
-                                        font-family: Theme.font_sans;
-                                        color: Theme.text_primary;
-                                        font-size: 12.5px;
-                                        font-weight: 600;
-                                        wrap: word-wrap;
-                                    }
-                                }
                                 Text {
-                                    text: "Альтернатива для OBS без кабеля: источник «Захват звука приложения» → ChatSynth.";
-                                    font-family: Theme.font_sans;
-                                    color: Theme.text_muted;
-                                    font-size: 11.5px;
-                                    wrap: word-wrap;
+                                    text: "[ ЧТО ОЗВУЧИВАТЬ ]";
+                                    font-family: Theme.font_mono;
+                                    color: Theme.text_dim;
+                                    font-size: Theme.size_xs;
+                                    font-weight: 600;
+                                    letter-spacing: 0.7px;
                                 }
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    if !root.is_linux: KeycapButton { text: "VB-CABLE"; clicked => { root.open_vbcable_url(); } }
-                                    if root.is_linux: KeycapButton { text: "LINUX SINK"; clicked => { root.create_linux_sink(); } }
-                                    KeycapButton { text: "ОБНОВИТЬ"; clicked => { root.refresh_devices(); } }
-                                    KeycapButton { text: "ТЕСТ ЗВУКА"; clicked => { root.test_audio(); } }
+                                SegStrip {
+                                    SegItem {
+                                        horizontal-stretch: 1;
+                                        text: "ВЕСЬ ЧАТ";
+                                        active: !root.only_channel_points;
+                                        clicked => { root.only_channel_points = false; }
+                                    }
+                                    SegItem {
+                                        horizontal-stretch: 1;
+                                        text: "ТОЛЬКО БАЛЛЫ КАНАЛА";
+                                        active: root.only_channel_points;
+                                        soul: true;
+                                        clicked => { root.only_channel_points = true; }
+                                    }
+                                }
+                                if root.only_channel_points: OledWell {
+                                    VerticalLayout {
+                                        padding: 12px;
+                                        Text {
+                                            text: "Для озвучки за баллы нужна награда Twitch с включённой галочкой «Требовать ввод текста». Привязать конкретную награду в 1 клик можно сразу на главном экране.";
+                                            font-family: Theme.font_sans;
+                                            color: Theme.text_secondary;
+                                            font-size: Theme.size_sm;
+                                            wrap: word-wrap;
+                                        }
+                                    }
                                 }
                             }
                         }
-                        OledWell {
-                            height: 152px;
-                            ScrollView {
-                                width: 100%;
-                                height: 100%;
-                                VerticalLayout {
+
+                        if root.step == 1: VerticalLayout {
+                            spacing: 14px;
+                            Text {
+                                text: "Выберите движок синтеза и режим голосов";
+                                font-family: Theme.font_sans;
+                                color: Theme.text_primary;
+                                font-size: Theme.size_card;
+                                font-weight: 700;
+                            }
+
+                            // 1px Swiss seam matrix for engine choice
+                            Rectangle {
+                                background: Theme.seam_strong;
+                                HorizontalLayout {
+                                    padding: 1px;
                                     spacing: 1px;
-                                    for dev in root.devices: Rectangle {
-                                        height: 32px;
-                                        background: root.selected_device == dev.name ? Theme.accent.with-alpha(0.14) : Theme.surface_panel;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: root.engine_index == 0 ? Theme.surface_elevated : Theme.surface_panel;
                                         Rectangle {
-                                            x: 0px; y: 0px; width: 3px; height: parent.height;
-                                            background: root.selected_device == dev.name ? Theme.accent : transparent;
+                                            x: 0px; y: 0px; width: parent.width; height: 2px;
+                                            background: root.engine_index == 0 ? Theme.accent : transparent;
                                         }
                                         TouchArea {
                                             mouse-cursor: pointer;
-                                            clicked => { root.selected_device = dev.name; }
+                                            clicked => { root.engine_index = 0; }
                                         }
-                                        HorizontalLayout {
-                                            padding-left: 12px;
-                                            padding-right: 10px;
-                                            alignment: space-between;
-                                            Text { text: dev.name; font-family: Theme.font_sans; color: Theme.text_primary; font-size: 12.5px; vertical-alignment: center; overflow: elide; }
+                                        VerticalLayout {
+                                            padding: 16px;
+                                            spacing: 6px;
+                                            Text { text: "YANDEXTTS · CLOUD"; font-family: Theme.font_mono; color: root.engine_index == 0 ? Theme.accent : Theme.text_primary; font-size: Theme.size_mono; font-weight: 700; }
+                                            Text { text: "13 русских голосов готовы сразу из коробки. Требует доступ в интернет."; font-family: Theme.font_sans; color: Theme.text_muted; font-size: Theme.size_sm; wrap: word-wrap; }
+                                        }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: root.engine_index == 1 ? Theme.surface_elevated : Theme.surface_panel;
+                                        Rectangle {
+                                            x: 0px; y: 0px; width: parent.width; height: 2px;
+                                            background: root.engine_index == 1 ? Theme.accent : transparent;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.engine_index = 1; }
+                                        }
+                                        VerticalLayout {
+                                            padding: 16px;
+                                            spacing: 6px;
+                                            Text { text: "SHERPA-ONNX · LOCAL"; font-family: Theme.font_mono; color: root.engine_index == 1 ? Theme.accent : Theme.text_primary; font-size: Theme.size_mono; font-weight: 700; }
+                                            Text { text: "Полностью офлайн на CPU. Модели Piper и Kokoro скачиваются в «03 Библиотека»."; font-family: Theme.font_sans; color: Theme.text_muted; font-size: Theme.size_sm; wrap: word-wrap; }
+                                        }
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "[ НАЗНАЧЕНИЕ ГОЛОСОВ ]";
+                                    font-family: Theme.font_mono;
+                                    color: Theme.text_dim;
+                                    font-size: Theme.size_xs;
+                                    font-weight: 600;
+                                    letter-spacing: 0.7px;
+                                }
+                                SegStrip {
+                                    SegItem { horizontal-stretch: 1; text: "01 · ОДИН ГОЛОС"; active: root.voice_mode_index == 0; clicked => { root.voice_mode_index = 0; } }
+                                    SegItem { horizontal-stretch: 1; text: "02 · ХЭШ ПО НИКУ"; active: root.voice_mode_index == 1; clicked => { root.voice_mode_index = 1; } }
+                                    SegItem { horizontal-stretch: 1; text: "03 · СЛУЧАЙНЫЙ"; active: root.voice_mode_index == 2; clicked => { root.voice_mode_index = 2; } }
+                                }
+                            }
+                        }
+
+                        if root.step == 2: VerticalLayout {
+                            spacing: 14px;
+                            Text {
+                                text: "Куда выводить синтезированный голос?";
+                                font-family: Theme.font_sans;
+                                color: Theme.text_primary;
+                                font-size: Theme.size_card;
+                                font-weight: 700;
+                            }
+                            OledWell {
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 10px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        StatusDiode {
+                                            y: 6px;
+                                            diode_color: root.has_virtual_cable ? Theme.success : Theme.warning;
+                                        }
+                                        Text {
+                                            text: root.has_virtual_cable
+                                                ? "Виртуальный кабель обнаружен — выберите его в списке ниже."
+                                                : "Виртуальный кабель не найден (рекомендуется VB-Audio Virtual Cable).";
+                                            font-family: Theme.font_sans;
+                                            color: Theme.text_primary;
+                                            font-size: Theme.size_ui;
+                                            font-weight: 600;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                    Text {
+                                        text: "Без кабеля в OBS можно добавить источник «Захват звука приложения» и выбрать ChatSynth.";
+                                        font-family: Theme.font_sans;
+                                        color: Theme.text_muted;
+                                        font-size: Theme.size_sm;
+                                        wrap: word-wrap;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        if !root.is_linux: KeycapButton { text: "СКАЧАТЬ VB-CABLE"; small: true; clicked => { root.open_vbcable_url(); } }
+                                        if root.is_linux: KeycapButton { text: "СОЗДАТЬ LINUX SINK"; small: true; clicked => { root.create_linux_sink(); } }
+                                        KeycapButton { text: "ОБНОВИТЬ"; small: true; clicked => { root.refresh_devices(); } }
+                                        KeycapButton { text: "ТЕСТ ЗВУКА"; small: true; clicked => { root.test_audio(); } }
+                                    }
+                                }
+                            }
+                            OledWell {
+                                height: 164px;
+                                ScrollView {
+                                    width: 100%;
+                                    height: 100%;
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        for dev in root.devices: Rectangle {
+                                            height: 36px;
+                                            background: root.selected_device == dev.name ? Theme.accent.with-alpha(0.12) : Theme.surface_panel;
+                                            Rectangle {
+                                                x: 0px; y: 0px; width: 3px; height: parent.height;
+                                                background: root.selected_device == dev.name ? Theme.accent : transparent;
+                                            }
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.selected_device = dev.name; }
+                                            }
                                             HorizontalLayout {
-                                                spacing: 6px;
-                                                if dev.is_virtual: Badge { text: "VIRTUAL"; badge_color: Theme.telemetry; y: 5px; }
-                                                if dev.is_default: Badge { text: "DEFAULT"; badge_color: Theme.text_dim; y: 5px; }
+                                                padding-left: 14px;
+                                                padding-right: 12px;
+                                                alignment: space-between;
+                                                Text {
+                                                    text: dev.name;
+                                                    font-family: Theme.font_sans;
+                                                    color: Theme.text_primary;
+                                                    font-size: Theme.size_ui;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                HorizontalLayout {
+                                                    spacing: 6px;
+                                                    if dev.is_virtual: Tag { text: "VIRTUAL"; variant: 3; y: 6px; }
+                                                    if dev.is_default: Tag { text: "DEFAULT"; variant: 0; y: 6px; }
+                                                }
                                             }
                                         }
                                     }
@@ -290,11 +317,12 @@ export component OnboardingOverlay inherits Rectangle {
                             }
                         }
                     }
+                }
 
-                    // Footer divider + navigation
-                    Rectangle { height: 1px; background: Theme.seam; }
-
+                // Footer Action Bar inside same SwissFrame
+                MatrixCell {
                     HorizontalLayout {
+                        padding: 16px;
                         alignment: space-between;
                         if root.step > 0: KeycapButton {
                             text: "← НАЗАД";

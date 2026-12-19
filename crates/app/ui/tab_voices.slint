@@ -1,8 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Card, KeycapButton, StyledInput, SectionHeader, ToggleSwitch, Badge, OledWell } from "theme.slint";
+import { Theme, SwissFrame, MatrixCell, CellBar, PageHeader, KeycapButton, SegStrip, SegItem, StyledInput, ToggleSwitch, Tag, OledWell } from "theme.slint";
 import { VoiceRow, OverrideRow } from "types.slint";
 
-export component TabVoices inherits Rectangle {
+export component TabVoices inherits VerticalLayout {
     in-out property <int> engine_index; // 0=Yandex, 1=Local
     in-out property <int> voice_mode_index; // 0=Single, 1=Hash, 2=Random
     in-out property <string> yandex_emotion: "neutral";
@@ -31,234 +31,258 @@ export component TabVoices inherits Rectangle {
     callback add_override(string, string);
     callback remove_override(string);
 
+    spacing: 14px;
+
+    PageHeader {
+        index_num: "02";
+        title: "Голоса и движок";
+        right_meta: root.engine_index == 0 ? "YANDEXTTS · 13 VOICES" : "SHERPA-ONNX · LOCAL CPU";
+        right_color: Theme.telemetry;
+    }
+
     ScrollView {
+        vertical-stretch: 1;
         width: 100%;
-        height: 100%;
         VerticalLayout {
-            spacing: 12px;
-            padding-right: 8px;
+            alignment: start;
+            spacing: 16px;
+            padding-left: 6px;
+            padding-top: 6px;
+            padding-right: 14px;
+            padding-bottom: 12px;
 
-            // Hero cell for Engine & Mode
-            Card {
-                hero: true;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 12px;
-                    SectionHeader {
-                        tag: "SYNTHESIS ENGINE";
-                        title: "Движок синтеза и режим голосов";
-                        subtitle: "Выберите источник синтеза речи и правило назначения голоса каждому зрителю.";
-                    }
+            // 01 · Synthesis Engine & Rules (Hero SwissFrame)
+            SwissFrame {
+                accent_crosshairs: true;
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        KeycapButton {
-                            text: "YANDEX TTS · 13 ГОЛОСОВ";
-                            active: root.engine_index == 0;
-                            clicked => {
-                                root.engine_index = 0;
-                                root.engine_changed(0);
+                CellBar {
+                    label: "SYNTHESIS ENGINE // ДВИЖОК И ПРАВИЛО ВЫБОРА";
+                    right_text: "SPEED " + Math.round(root.speed * 100) + "%";
+                    right_color: Theme.accent;
+                }
+
+                MatrixCell {
+                    hero: true;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 14px;
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: space-between;
+                            VerticalLayout {
+                                spacing: 6px;
+                                horizontal-stretch: 1;
+                                Text { text: "[ ДВИЖОК СИНТЕЗА ]"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: Theme.size_xs; font-weight: 600; letter-spacing: 0.6px; }
+                                SegStrip {
+                                    SegItem {
+                                        horizontal-stretch: 1;
+                                        text: "YANDEX TTS · CLOUD";
+                                        active: root.engine_index == 0;
+                                        clicked => { root.engine_index = 0; root.engine_changed(0); }
+                                    }
+                                    SegItem {
+                                        horizontal-stretch: 1;
+                                        text: "LOCAL · SHERPA-ONNX";
+                                        active: root.engine_index == 1;
+                                        clicked => { root.engine_index = 1; root.engine_changed(1); }
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 6px;
+                                horizontal-stretch: 1;
+                                Text { text: "[ РЕЖИМ НАЗНАЧЕНИЯ ]"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: Theme.size_xs; font-weight: 600; letter-spacing: 0.6px; }
+                                SegStrip {
+                                    SegItem { horizontal-stretch: 1; text: "ОДИН ГОЛОС"; active: root.voice_mode_index == 0; clicked => { root.voice_mode_index = 0; root.mode_changed(0); } }
+                                    SegItem { horizontal-stretch: 1; text: "ХЭШ ПО НИКУ"; active: root.voice_mode_index == 1; clicked => { root.voice_mode_index = 1; root.mode_changed(1); } }
+                                    SegItem { horizontal-stretch: 1; text: "СЛУЧАЙНЫЙ"; active: root.voice_mode_index == 2; clicked => { root.voice_mode_index = 2; root.mode_changed(2); } }
+                                }
                             }
                         }
-                        KeycapButton {
-                            text: "LOCAL · SHERPA-ONNX";
-                            active: root.engine_index == 1;
-                            clicked => {
-                                root.engine_index = 1;
-                                root.engine_changed(1);
+
+                        HorizontalLayout {
+                            spacing: 24px;
+                            alignment: start;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                alignment: start;
+                                Text {
+                                    text: "СКОРОСТЬ:";
+                                    font-family: Theme.font_mono;
+                                    color: Theme.text_dim;
+                                    font-size: Theme.size_xs;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                SegStrip {
+                                    SegItem { text: "0.8X"; active: root.speed < 0.85; clicked => { root.speed = 0.8; root.speed_changed(0.8); } }
+                                    SegItem { text: "1.0X"; active: root.speed >= 0.95 && root.speed <= 1.05; clicked => { root.speed = 1.0; root.speed_changed(1.0); } }
+                                    SegItem { text: "1.15X"; active: root.speed > 1.1 && root.speed < 1.22; clicked => { root.speed = 1.15; root.speed_changed(1.15); } }
+                                    SegItem { text: "1.3X"; active: root.speed >= 1.25; clicked => { root.speed = 1.3; root.speed_changed(1.3); } }
+                                }
+                            }
+
+                            if root.engine_index == 0: HorizontalLayout {
+                                spacing: 10px;
+                                alignment: start;
+                                Text {
+                                    text: "ЭМОЦИЯ:";
+                                    font-family: Theme.font_mono;
+                                    color: Theme.text_dim;
+                                    font-size: Theme.size_xs;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                SegStrip {
+                                    SegItem { text: "NEUTRAL"; active: root.yandex_emotion == "neutral"; clicked => { root.yandex_emotion = "neutral"; root.emotion_changed("neutral"); } }
+                                    SegItem { text: "GOOD"; active: root.yandex_emotion == "good"; clicked => { root.yandex_emotion = "good"; root.emotion_changed("good"); } }
+                                    SegItem { text: "EVIL"; active: root.yandex_emotion == "evil"; clicked => { root.yandex_emotion = "evil"; root.emotion_changed("evil"); } }
+                                }
                             }
                         }
-                    }
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        KeycapButton {
-                            text: "01 · ОДИН ГОЛОС";
-                            active: root.voice_mode_index == 0;
-                            clicked => {
-                                root.voice_mode_index = 0;
-                                root.mode_changed(0);
-                            }
+                        if root.engine_index == 1: ToggleSwitch {
+                            checked <=> root.dual_language;
+                            label: "Языковая пара RU + EN для смешанного чата";
+                            description: "Кириллица и латиница внутри одного сообщения озвучиваются подходящими моделями.";
+                            toggled(val) => { root.dual_language_changed(val); }
                         }
-                        KeycapButton {
-                            text: "02 · ХЭШ ПО НИКУ";
-                            active: root.voice_mode_index == 1;
-                            clicked => {
-                                root.voice_mode_index = 1;
-                                root.mode_changed(1);
-                            }
-                        }
-                        KeycapButton {
-                            text: "03 · СЛУЧАЙНЫЙ";
-                            active: root.voice_mode_index == 2;
-                            clicked => {
-                                root.voice_mode_index = 2;
-                                root.mode_changed(2);
-                            }
-                        }
-                    }
-
-                    Rectangle { height: 1px; background: Theme.seam; }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: "SPEED: " + Math.round(root.speed * 100) + "%";
-                            font-family: Theme.font_mono;
-                            color: Theme.text_secondary;
-                            font-size: 11.5px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            width: 110px;
-                        }
-                        KeycapButton { text: "0.8X"; active: root.speed < 0.85; clicked => { root.speed = 0.8; root.speed_changed(0.8); } }
-                        KeycapButton { text: "1.0X"; active: root.speed >= 0.95 && root.speed <= 1.05; clicked => { root.speed = 1.0; root.speed_changed(1.0); } }
-                        KeycapButton { text: "1.15X"; active: root.speed > 1.1 && root.speed < 1.22; clicked => { root.speed = 1.15; root.speed_changed(1.15); } }
-                        KeycapButton { text: "1.3X"; active: root.speed >= 1.25; clicked => { root.speed = 1.3; root.speed_changed(1.3); } }
-                    }
-
-                    if root.engine_index == 0: HorizontalLayout {
-                        spacing: 6px;
-                        Text {
-                            text: "EMOTION:";
-                            font-family: Theme.font_mono;
-                            color: Theme.text_dim;
-                            font-size: 11px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            width: 110px;
-                        }
-                        KeycapButton { text: "NEUTRAL"; active: root.yandex_emotion == "neutral"; clicked => { root.yandex_emotion = "neutral"; root.emotion_changed("neutral"); } }
-                        KeycapButton { text: "GOOD"; active: root.yandex_emotion == "good"; clicked => { root.yandex_emotion = "good"; root.emotion_changed("good"); } }
-                        KeycapButton { text: "EVIL"; active: root.yandex_emotion == "evil"; clicked => { root.yandex_emotion = "evil"; root.emotion_changed("evil"); } }
-                    }
-
-                    if root.engine_index == 1: ToggleSwitch {
-                        checked <=> root.dual_language;
-                        label: "Языковая пара RU + EN для смешанного чата";
-                        description: "Кириллица и латиница внутри сообщения озвучиваются подходящими RU и EN моделями.";
-                        toggled(val) => { root.dual_language_changed(val); }
                     }
                 }
             }
 
-            // Voices pool
-            Card {
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
-                    SectionHeader {
-                        tag: "VOICE POOL";
-                        title: root.engine_index == 0 ? "Голоса YandexTTS" : "Установленные локальные голоса";
-                        subtitle: "Отметьте голоса для участия в режимах «Хэш» и «Случайный».";
-                    }
+            // 02 · Voice Pool Matrix
+            SwissFrame {
+                CellBar {
+                    label: root.engine_index == 0 ? "VOICE POOL // ГОЛОСА YANDEXTTS" : "VOICE POOL // ЛОКАЛЬНЫЕ ГОЛОСА";
+                    right_text: root.voices.length + " AVAILABLE";
+                }
 
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text { text: "PREVIEW:"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-                        StyledInput {
-                            horizontal-stretch: 1;
-                            text <=> root.preview_text;
-                            placeholder: "Текст для прослушивания голосов";
-                        }
-                    }
+                MatrixCell {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
 
-                    if root.voices.length == 0: OledWell {
-                        VerticalLayout {
-                            padding: 12px;
+                        HorizontalLayout {
+                            spacing: 10px;
                             Text {
-                                text: "Нет установленных локальных голосов. Скачайте модель во вкладке «03 Библиотека».";
-                                font-family: Theme.font_sans;
-                                color: Theme.warning;
-                                font-size: 12.5px;
+                                text: "ФРАЗА ТЕСТА:";
+                                font-family: Theme.font_mono;
+                                color: Theme.text_dim;
+                                font-size: Theme.size_xs;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            StyledInput {
+                                horizontal-stretch: 1;
+                                text <=> root.preview_text;
+                                placeholder: "Текст для прослушивания голосов";
                             }
                         }
-                    }
 
-                    if root.voices.length > 0: OledWell {
-                        VerticalLayout {
-                            spacing: 1px;
-                            for v[idx] in root.voices: Rectangle {
-                                height: 38px;
-                                background: v.is_single ? Theme.accent.with-alpha(0.09) : Theme.surface_panel;
-                                border-width: 1px;
-                                border-color: v.is_single ? Theme.accent.with-alpha(0.45) : Theme.seam;
+                        if root.voices.length == 0: OledWell {
+                            VerticalLayout {
+                                padding: 14px;
+                                Text {
+                                    text: "Нет установленных локальных голосов. Скачайте модель во вкладке «03 Библиотека».";
+                                    font-family: Theme.font_sans;
+                                    color: Theme.warning;
+                                    font-size: Theme.size_ui;
+                                }
+                            }
+                        }
 
-                                HorizontalLayout {
-                                    padding-left: 10px;
-                                    padding-right: 8px;
-                                    spacing: 8px;
-                                    alignment: space-between;
+                        if root.voices.length > 0: OledWell {
+                            VerticalLayout {
+                                spacing: 1px;
+                                for v in root.voices: Rectangle {
+                                    height: 44px;
+                                    background: v.is_single ? Theme.accent.with-alpha(0.08) : Theme.surface_panel;
+
+                                    Rectangle {
+                                        x: 0px; y: 0px; width: 3px; height: parent.height;
+                                        background: v.is_single ? Theme.accent : transparent;
+                                    }
 
                                     HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 10px;
                                         spacing: 10px;
-                                        Rectangle {
-                                            width: 18px;
-                                            height: 18px;
-                                            y: 10px;
-                                            border-radius: 0px;
-                                            background: v.enabled ? Theme.accent : Theme.surface_oled;
-                                            border-width: 1px;
-                                            border-color: v.enabled ? Theme.accent : Theme.seam_strong;
-                                            TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => { root.toggle_voice_in_pool(v.id, !v.enabled); }
+                                        alignment: space-between;
+
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            Rectangle {
+                                                width: 18px;
+                                                height: 18px;
+                                                y: 13px;
+                                                border-radius: 0px;
+                                                background: v.enabled ? Theme.accent : Theme.surface_oled;
+                                                border-width: 1px;
+                                                border-color: v.enabled ? Theme.accent : Theme.seam_strong;
+                                                TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.toggle_voice_in_pool(v.id, !v.enabled); }
+                                                }
+                                                Text {
+                                                    text: v.enabled ? "×" : "";
+                                                    font-family: Theme.font_mono;
+                                                    color: Theme.text_on_accent;
+                                                    font-size: 13px;
+                                                    font-weight: 700;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
                                             }
                                             Text {
-                                                text: v.enabled ? "×" : "";
-                                                font-family: Theme.font_mono;
-                                                color: Theme.text_on_accent;
-                                                font-size: 12px;
-                                                font-weight: 700;
-                                                horizontal-alignment: center;
+                                                text: v.label;
+                                                font-family: Theme.font_sans;
+                                                color: Theme.text_primary;
+                                                font-size: Theme.size_ui;
+                                                font-weight: v.is_single ? 700 : 500;
                                                 vertical-alignment: center;
                                             }
+                                            if v.lang != "": Tag {
+                                                text: v.lang;
+                                                variant: 0;
+                                                y: 10px;
+                                            }
+                                            if v.is_single: Tag {
+                                                text: "ОСНОВНОЙ";
+                                                variant: 1;
+                                                y: 10px;
+                                            }
                                         }
-                                        Text {
-                                            text: v.label;
-                                            font-family: Theme.font_sans;
-                                            color: Theme.text_primary;
-                                            font-size: 13px;
-                                            font-weight: 600;
-                                            vertical-alignment: center;
-                                        }
-                                        if v.lang != "": Badge {
-                                            text: v.lang;
-                                            badge_color: Theme.telemetry;
-                                            y: 8px;
-                                        }
-                                        if v.is_single: Badge {
-                                            text: "MAIN";
-                                            badge_color: Theme.accent;
-                                            y: 8px;
-                                        }
-                                    }
 
-                                    HorizontalLayout {
-                                        spacing: 4px;
-                                        alignment: center;
-                                        if root.engine_index == 1 && root.dual_language: KeycapButton {
-                                            text: root.ru_single_voice == v.id ? "RU ✓" : "RU";
-                                            height: 26px;
-                                            active: root.ru_single_voice == v.id;
-                                            clicked => { root.set_ru_single_voice(v.id); }
-                                        }
-                                        if root.engine_index == 1 && root.dual_language: KeycapButton {
-                                            text: root.en_single_voice == v.id ? "EN ✓" : "EN";
-                                            height: 26px;
-                                            active: root.en_single_voice == v.id;
-                                            clicked => { root.set_en_single_voice(v.id); }
-                                        }
-                                        KeycapButton {
-                                            text: v.is_single ? "ВЫБРАН" : "ОСНОВНОЙ";
-                                            height: 26px;
-                                            active: v.is_single;
-                                            clicked => { root.set_single_voice(v.id); }
-                                        }
-                                        KeycapButton {
-                                            text: "ТЕСТ";
-                                            height: 26px;
-                                            clicked => { root.preview_voice(v.id, root.preview_text); }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            alignment: center;
+                                            if root.engine_index == 1 && root.dual_language: KeycapButton {
+                                                text: root.ru_single_voice == v.id ? "RU ✓" : "RU";
+                                                small: true;
+                                                active: root.ru_single_voice == v.id;
+                                                clicked => { root.set_ru_single_voice(v.id); }
+                                            }
+                                            if root.engine_index == 1 && root.dual_language: KeycapButton {
+                                                text: root.en_single_voice == v.id ? "EN ✓" : "EN";
+                                                small: true;
+                                                active: root.en_single_voice == v.id;
+                                                clicked => { root.set_en_single_voice(v.id); }
+                                            }
+                                            KeycapButton {
+                                                text: v.is_single ? "ВЫБРАН" : "СДЕЛАТЬ ОСНОВНЫМ";
+                                                small: true;
+                                                active: v.is_single;
+                                                ghost: !v.is_single;
+                                                clicked => { root.set_single_voice(v.id); }
+                                            }
+                                            KeycapButton {
+                                                text: "ТЕСТ";
+                                                small: true;
+                                                clicked => { root.preview_voice(v.id, root.preview_text); }
+                                            }
                                         }
                                     }
                                 }
@@ -268,104 +292,114 @@ export component TabVoices inherits Rectangle {
                 }
             }
 
-            // Manual per-chatter overrides
-            Card {
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
-                    SectionHeader {
-                        tag: "PER-USER OVERRIDES";
-                        title: "Личные голоса для чаттеров";
-                        subtitle: "Приоритет над детерминированным хэшем. Хранятся отдельно для Yandex и локального движка.";
-                    }
+            // 03 · Per-User Overrides
+            SwissFrame {
+                CellBar {
+                    label: "PER-USER OVERRIDES // ЛИЧНЫЕ ГОЛОСА ЧАТТЕРОВ";
+                    right_text: root.overrides.length + " OVERRIDES";
+                }
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        StyledInput {
-                            width: 210px;
-                            mono: true;
-                            text <=> root.override_login;
-                            placeholder: "ник чаттера (login)";
+                MatrixCell {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+
+                        Text {
+                            text: "Приоритет над хэшем по нику. Назначения хранятся отдельно для YandexTTS и локального движка.";
+                            font-family: Theme.font_sans;
+                            color: Theme.text_muted;
+                            font-size: Theme.size_sm;
+                            wrap: word-wrap;
                         }
-                        if root.voices.length > 0: HorizontalLayout {
-                            spacing: 4px;
-                            KeycapButton {
-                                text: "‹";
-                                width: 32px;
-                                clicked => {
-                                    root.override_voice_idx = Math.mod(root.override_voice_idx + root.voices.length - 1, root.voices.length);
-                                }
-                            }
-                            Rectangle {
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            StyledInput {
                                 width: 220px;
-                                height: 32px;
-                                border-radius: 0px;
-                                background: Theme.surface_oled;
-                                border-width: 1px;
-                                border-color: Theme.seam_strong;
-                                Text {
-                                    text: root.voices[Math.min(root.override_voice_idx, root.voices.length - 1)].label;
-                                    font-family: Theme.font_sans;
-                                    color: Theme.text_primary;
-                                    font-size: 12.5px;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
+                                mono: true;
+                                text <=> root.override_login;
+                                placeholder: "ник чаттера (login)";
                             }
-                            KeycapButton {
-                                text: "›";
-                                width: 32px;
-                                clicked => {
-                                    root.override_voice_idx = Math.mod(root.override_voice_idx + 1, root.voices.length);
+                            if root.voices.length > 0: HorizontalLayout {
+                                spacing: 6px;
+                                KeycapButton {
+                                    text: "‹";
+                                    width: 36px;
+                                    clicked => {
+                                        root.override_voice_idx = Math.mod(root.override_voice_idx + root.voices.length - 1, root.voices.length);
+                                    }
                                 }
-                            }
-                            KeycapButton {
-                                text: "НАЗНАЧИТЬ";
-                                primary: true;
-                                clicked => {
-                                    if root.override_login != "" {
-                                        root.add_override(
-                                            root.override_login,
-                                            root.voices[Math.min(root.override_voice_idx, root.voices.length - 1)].id
-                                        );
-                                        root.override_login = "";
+                                Rectangle {
+                                    width: 240px;
+                                    height: 36px;
+                                    border-radius: 0px;
+                                    background: Theme.surface_oled;
+                                    border-width: 1px;
+                                    border-color: Theme.seam_strong;
+                                    Text {
+                                        text: root.voices[Math.min(root.override_voice_idx, root.voices.length - 1)].label;
+                                        font-family: Theme.font_sans;
+                                        color: Theme.text_primary;
+                                        font-size: Theme.size_ui;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                                KeycapButton {
+                                    text: "›";
+                                    width: 36px;
+                                    clicked => {
+                                        root.override_voice_idx = Math.mod(root.override_voice_idx + 1, root.voices.length);
+                                    }
+                                }
+                                KeycapButton {
+                                    text: "НАЗНАЧИТЬ";
+                                    primary: true;
+                                    clicked => {
+                                        if root.override_login != "" {
+                                            root.add_override(
+                                                root.override_login,
+                                                root.voices[Math.min(root.override_voice_idx, root.voices.length - 1)].id
+                                            );
+                                            root.override_login = "";
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    if root.overrides.length == 0: Text {
-                        text: "Пока нет ручных назначений.";
-                        font-family: Theme.font_sans;
-                        color: Theme.text_dim;
-                        font-size: 12px;
-                    }
+                        if root.overrides.length == 0: Text {
+                            text: "Пока нет ручных назначений.";
+                            font-family: Theme.font_sans;
+                            color: Theme.text_dim;
+                            font-size: Theme.size_sm;
+                        }
 
-                    if root.overrides.length > 0: OledWell {
-                        VerticalLayout {
-                            spacing: 1px;
-                            for ov in root.overrides: Rectangle {
-                                height: 34px;
-                                background: Theme.surface_panel;
-                                border-width: 1px;
-                                border-color: Theme.seam;
-                                HorizontalLayout {
-                                    padding-left: 10px;
-                                    padding-right: 6px;
-                                    alignment: space-between;
+                        if root.overrides.length > 0: OledWell {
+                            VerticalLayout {
+                                spacing: 1px;
+                                for ov in root.overrides: Rectangle {
+                                    height: 40px;
+                                    background: Theme.surface_panel;
                                     HorizontalLayout {
-                                        spacing: 10px;
-                                        Text { text: ov.login; font-family: Theme.font_mono; color: Theme.soul; font-size: 12px; font-weight: 700; vertical-alignment: center; }
-                                        Text { text: "->"; font-family: Theme.font_mono; color: Theme.text_faint; font-size: 12px; vertical-alignment: center; }
-                                        Text { text: ov.voice_label; font-family: Theme.font_sans; color: Theme.text_primary; font-size: 12.5px; vertical-alignment: center; }
-                                    }
-                                    KeycapButton {
-                                        text: "УДАЛИТЬ";
-                                        height: 24px;
-                                        y: 5px;
-                                        clicked => { root.remove_override(ov.login); }
+                                        padding-left: 14px;
+                                        padding-right: 10px;
+                                        alignment: space-between;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            Text { text: ov.login; font-family: Theme.font_mono; color: Theme.soul; font-size: Theme.size_mono; font-weight: 700; vertical-alignment: center; }
+                                            Text { text: "->"; font-family: Theme.font_mono; color: Theme.text_faint; font-size: Theme.size_mono; vertical-alignment: center; }
+                                            Text { text: ov.voice_label; font-family: Theme.font_sans; color: Theme.text_primary; font-size: Theme.size_ui; vertical-alignment: center; }
+                                        }
+                                        KeycapButton {
+                                            text: "УДАЛИТЬ";
+                                            small: true;
+                                            ghost: true;
+                                            y: 6px;
+                                            clicked => { root.remove_override(ov.login); }
+                                        }
                                     }
                                 }
                             }

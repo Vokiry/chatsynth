@@ -1,8 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Card, KeycapButton, StyledInput, SectionHeader, Badge, OledWell } from "theme.slint";
+import { Theme, SwissFrame, MatrixCell, CellBar, PageHeader, KeycapButton, SegStrip, SegItem, StyledInput, Tag, OledWell } from "theme.slint";
 import { LocalModelRow, CatalogRow } from "types.slint";
 
-export component TabLibrary inherits Rectangle {
+export component TabLibrary inherits VerticalLayout {
     in property <[LocalModelRow]> local_models;
     in property <[CatalogRow]> catalog;
     in-out property <string> search_query;
@@ -22,148 +22,179 @@ export component TabLibrary inherits Rectangle {
     callback filter_catalog(string, string);
     callback download_model(string, string);
 
+    spacing: 14px;
+
+    PageHeader {
+        index_num: "03";
+        title: "Библиотека голосов";
+        right_meta: "INSTALLED " + root.local_models.length + " · CATALOG " + root.catalog.length;
+        right_color: Theme.telemetry;
+    }
+
     ScrollView {
+        vertical-stretch: 1;
         width: 100%;
-        height: 100%;
         VerticalLayout {
-            spacing: 12px;
-            padding-right: 8px;
+            alignment: start;
+            spacing: 16px;
+            padding-left: 6px;
+            padding-top: 6px;
+            padding-right: 14px;
+            padding-bottom: 12px;
 
-            // Guide cell
-            Card {
-                hero: true;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
+            // 01 · Guide + Installed Models in unified SwissFrame
+            SwissFrame {
+                accent_crosshairs: root.downloading;
 
-                    HorizontalLayout {
-                        alignment: space-between;
-                        SectionHeader {
-                            tag: "MODEL GUIDE";
-                            title: "Где брать локальные голоса и какие подходят";
-                        }
-                        KeycapButton {
-                            text: root.guide_expanded ? "СВЕРНУТЬ" : "ПОКАЗАТЬ";
-                            height: 26px;
-                            clicked => { root.guide_expanded = !root.guide_expanded; }
-                        }
-                    }
-
-                    if root.guide_expanded: OledWell {
-                        VerticalLayout {
-                            padding: 12px;
-                            spacing: 6px;
-                            Text {
-                                text: "01 · Проще всего скачать модель из встроенного каталога ниже (распакуется автоматически).";
-                                font-family: Theme.font_sans;
-                                color: Theme.text_secondary;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
-                            Text {
-                                text: "02 · Источник вручную: GitHub-релиз k2-fsa/sherpa-onnx (тег tts-models) — архивы .tar.bz2.";
-                                font-family: Theme.font_sans;
-                                color: Theme.text_secondary;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
-                            Text {
-                                text: "03 · Формат папки: Piper VITS, Kokoro или Matcha под sherpa-onnx (.onnx + tokens.txt + espeak-ng-data/ или lexicon.txt; для Kokoro также voices.bin).";
-                                font-family: Theme.font_sans;
-                                color: Theme.text_secondary;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
-                            Text {
-                                text: "!! · Сырые файлы .onnx + .onnx.json с HuggingFace Piper без встроенных метаданных sherpa-onnx не подойдут.";
-                                font-family: Theme.font_mono;
-                                color: Theme.warning;
-                                font-size: 11px;
-                                wrap: word-wrap;
-                            }
-                        }
-                    }
+                CellBar {
+                    label: "INSTALLED MODELS // ЛОКАЛЬНЫЕ МОДЕЛИ SHERPA-ONNX";
+                    right_text: "CPU OFFLINE";
+                    right_color: Theme.telemetry;
                 }
-            }
 
-            // Installed models
-            Card {
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
-                    HorizontalLayout {
-                        alignment: space-between;
-                        SectionHeader {
-                            tag: "INSTALLED MODELS";
-                            title: "Установленные локальные модели";
-                            subtitle: "Офлайн-синтез на процессоре (CPU).";
-                        }
+                MatrixCell {
+                    hero: true;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+
                         HorizontalLayout {
-                            spacing: 6px;
-                            KeycapButton { text: "ОБНОВИТЬ"; clicked => { root.rescan_local(); } }
-                            KeycapButton { text: "ПАПКА"; clicked => { root.open_voices_folder(); } }
-                            KeycapButton { text: "ИМПОРТ .TAR.BZ2"; primary: true; clicked => { root.import_archive(); } }
-                        }
-                    }
-
-                    if root.local_models.length == 0: OledWell {
-                        VerticalLayout {
-                            padding: 12px;
-                            Text {
-                                text: "Папка голосов пуста. Рекомендуем начать с vits-piper-ru_RU-irina-medium или denis из каталога ниже.";
-                                font-family: Theme.font_sans;
-                                color: Theme.text_dim;
-                                font-size: 12.5px;
-                                wrap: word-wrap;
+                            alignment: space-between;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                KeycapButton { text: "ОБНОВИТЬ"; small: true; clicked => { root.rescan_local(); } }
+                                KeycapButton { text: "ОТКРЫТЬ ПАПКУ"; small: true; clicked => { root.open_voices_folder(); } }
+                                KeycapButton { text: "ИМПОРТ .TAR.BZ2"; small: true; primary: true; clicked => { root.import_archive(); } }
+                            }
+                            KeycapButton {
+                                text: root.guide_expanded ? "СКРЫТЬ ГАЙД" : "ГДЕ БРАТЬ ГОЛОСА?";
+                                small: true;
+                                ghost: true;
+                                clicked => { root.guide_expanded = !root.guide_expanded; }
                             }
                         }
-                    }
 
-                    if root.local_models.length > 0: OledWell {
-                        VerticalLayout {
-                            spacing: 1px;
-                            for m in root.local_models: Rectangle {
-                                height: m.valid ? 42px : 58px;
-                                background: Theme.surface_panel;
-                                border-width: 1px;
-                                border-color: m.valid ? Theme.seam : Theme.danger.with-alpha(0.5);
+                        if root.guide_expanded: OledWell {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 6px;
+                                Text {
+                                    text: "[ ГАЙД ПО ЛОКАЛЬНЫМ ГОЛОСАМ ]";
+                                    font-family: Theme.font_mono;
+                                    color: Theme.accent;
+                                    font-size: Theme.size_xs;
+                                    font-weight: 700;
+                                    letter-spacing: 0.6px;
+                                }
+                                Text {
+                                    text: "1. Проще всего скачать модель из встроенного каталога ниже — она распакуется сама.";
+                                    font-family: Theme.font_sans;
+                                    color: Theme.text_secondary;
+                                    font-size: Theme.size_sm;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: "2. Вручную: GitHub-релиз k2-fsa/sherpa-onnx (тег tts-models) — архивы .tar.bz2 формата Piper VITS, Kokoro или Matcha (.onnx + tokens.txt + espeak-ng-data/ или lexicon.txt).";
+                                    font-family: Theme.font_sans;
+                                    color: Theme.text_secondary;
+                                    font-size: Theme.size_sm;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: "Важно: сырые файлы .onnx + .onnx.json с HuggingFace Piper без встроенных метаданных sherpa-onnx не подойдут.";
+                                    font-family: Theme.font_sans;
+                                    color: Theme.warning;
+                                    font-size: Theme.size_sm;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
 
+                        if root.downloading: OledWell {
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 8px;
                                 HorizontalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 8px;
                                     alignment: space-between;
+                                    Text { text: "DOWNLOADING // " + root.download_name; font-family: Theme.font_mono; color: Theme.text_primary; font-size: Theme.size_mono; font-weight: 600; }
+                                    Text { text: Math.round(root.download_progress * 100) + "%"; font-family: Theme.font_mono; color: Theme.accent; font-size: Theme.size_mono; font-weight: 700; }
+                                }
+                                Rectangle {
+                                    height: 6px;
+                                    border-radius: 0px;
+                                    background: Theme.surface_control;
+                                    Rectangle {
+                                        width: parent.width * Math.clamp(root.download_progress, 0.0, 1.0);
+                                        height: 6px;
+                                        background: Theme.grad_beam;
+                                    }
+                                }
+                            }
+                        }
 
-                                    VerticalLayout {
-                                        alignment: center;
-                                        spacing: 3px;
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            Text { text: m.name; font-family: Theme.font_sans; color: Theme.text_primary; font-size: 13px; font-weight: 700; vertical-alignment: center; }
-                                            Badge { text: m.kind; badge_color: Theme.telemetry; }
-                                            if m.lang != "": Badge { text: m.lang; badge_color: Theme.accent; }
-                                            Badge { text: m.speakers_count + " SPK"; badge_color: Theme.success; }
-                                        }
-                                        if !m.valid: Text {
-                                            text: "ERR: " + m.error_reason;
-                                            font-family: Theme.font_mono;
-                                            color: Theme.danger;
-                                            font-size: 11px;
-                                        }
+                        if root.local_models.length == 0: OledWell {
+                            VerticalLayout {
+                                padding: 14px;
+                                Text {
+                                    text: "Папка голосов пуста. Рекомендуем начать с vits-piper-ru_RU-irina-medium или denis из каталога ниже.";
+                                    font-family: Theme.font_sans;
+                                    color: Theme.text_muted;
+                                    font-size: Theme.size_ui;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        if root.local_models.length > 0: OledWell {
+                            VerticalLayout {
+                                spacing: 1px;
+                                for m in root.local_models: Rectangle {
+                                    height: m.valid ? 48px : 64px;
+                                    background: Theme.surface_panel;
+
+                                    Rectangle {
+                                        x: 0px; y: 0px; width: 3px; height: parent.height;
+                                        background: m.valid ? Theme.telemetry : Theme.danger;
                                     }
 
                                     HorizontalLayout {
-                                        spacing: 4px;
-                                        alignment: center;
-                                        if m.valid: KeycapButton {
-                                            text: "ТЕСТ";
-                                            height: 26px;
-                                            clicked => { root.preview_model(m.id); }
+                                        padding-left: 14px;
+                                        padding-right: 10px;
+                                        alignment: space-between;
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 4px;
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                alignment: start;
+                                                Text { text: m.name; font-family: Theme.font_sans; color: Theme.text_primary; font-size: Theme.size_ui; font-weight: 700; vertical-alignment: center; }
+                                                Tag { text: m.kind; variant: 0; }
+                                                if m.lang != "": Tag { text: m.lang; variant: 0; }
+                                                Tag { text: m.speakers_count + " SPK"; variant: 0; }
+                                            }
+                                            if !m.valid: Text {
+                                                text: "ERR: " + m.error_reason;
+                                                font-family: Theme.font_mono;
+                                                color: Theme.danger;
+                                                font-size: Theme.size_xs;
+                                            }
                                         }
-                                        KeycapButton {
-                                            text: "УДАЛИТЬ";
-                                            height: 26px;
-                                            danger: true;
-                                            clicked => { root.delete_model(m.id); }
+
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            alignment: center;
+                                            if m.valid: KeycapButton {
+                                                text: "ТЕСТ";
+                                                small: true;
+                                                clicked => { root.preview_model(m.id); }
+                                            }
+                                            KeycapButton {
+                                                text: "УДАЛИТЬ";
+                                                small: true;
+                                                danger: true;
+                                                clicked => { root.delete_model(m.id); }
+                                            }
                                         }
                                     }
                                 }
@@ -173,105 +204,79 @@ export component TabLibrary inherits Rectangle {
                 }
             }
 
-            // Download progress
-            if root.downloading: Card {
-                card_border: Theme.accent;
-                VerticalLayout {
-                    padding: 12px;
-                    spacing: 8px;
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text { text: "DOWNLOADING // " + root.download_name; font-family: Theme.font_mono; color: Theme.text_primary; font-size: 11.5px; font-weight: 600; }
-                        Text { text: Math.round(root.download_progress * 100) + "%"; font-family: Theme.font_mono; color: Theme.accent; font-size: 12px; font-weight: 700; }
-                    }
-                    Rectangle {
-                        height: 6px;
-                        border-radius: 0px;
-                        background: Theme.surface_oled;
-                        border-width: 1px;
-                        border-color: Theme.seam;
-                        Rectangle {
-                            width: parent.width * Math.clamp(root.download_progress, 0.0, 1.0);
-                            height: 6px;
-                            border-radius: 0px;
-                            background: Theme.grad_beam;
-                        }
-                    }
+            // 02 · Online Catalog Matrix
+            SwissFrame {
+                CellBar {
+                    label: "CATALOG // K2-FSA SHERPA-ONNX TTS-MODELS";
+                    right_text: root.catalog_loading ? "SYNCING..." : "1-CLICK INSTALL";
                 }
-            }
 
-            // Online catalog
-            Card {
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
-                    HorizontalLayout {
-                        alignment: space-between;
-                        SectionHeader {
-                            tag: "CATALOG · TTS-MODELS";
-                            title: "Каталог моделей sherpa-onnx";
-                            subtitle: "Скачивание и распаковка в один клик.";
+                MatrixCell {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            StyledInput {
+                                horizontal-stretch: 1;
+                                mono: true;
+                                text <=> root.search_query;
+                                placeholder: "поиск (irina, denis, kokoro, en_US)...";
+                                edited(val) => { root.filter_catalog(val, root.lang_filter); }
+                            }
+                            SegStrip {
+                                SegItem { text: "ВСЕ"; active: root.lang_filter == "all"; clicked => { root.lang_filter = "all"; root.filter_catalog(root.search_query, "all"); } }
+                                SegItem { text: "RU"; active: root.lang_filter == "ru"; clicked => { root.lang_filter = "ru"; root.filter_catalog(root.search_query, "ru"); } }
+                                SegItem { text: "MULTI"; active: root.lang_filter == "multi"; clicked => { root.lang_filter = "multi"; root.filter_catalog(root.search_query, "multi"); } }
+                                SegItem { text: "EN"; active: root.lang_filter == "en"; clicked => { root.lang_filter = "en"; root.filter_catalog(root.search_query, "en"); } }
+                            }
+                            KeycapButton {
+                                text: root.catalog_loading ? "ЗАГРУЗКА..." : "ОБНОВИТЬ";
+                                enabled: !root.catalog_loading;
+                                clicked => { root.refresh_catalog(); }
+                            }
                         }
-                        KeycapButton {
-                            text: root.catalog_loading ? "ЗАГРУЗКА..." : "ОБНОВИТЬ КАТАЛОГ";
-                            enabled: !root.catalog_loading;
-                            clicked => { root.refresh_catalog(); }
-                        }
-                    }
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        StyledInput {
-                            horizontal-stretch: 1;
-                            mono: true;
-                            text <=> root.search_query;
-                            placeholder: "поиск (irina, denis, kokoro, en_US)...";
-                            edited(val) => { root.filter_catalog(val, root.lang_filter); }
-                        }
-                        KeycapButton { text: "ВСЕ"; active: root.lang_filter == "all"; clicked => { root.lang_filter = "all"; root.filter_catalog(root.search_query, "all"); } }
-                        KeycapButton { text: "RU"; active: root.lang_filter == "ru"; clicked => { root.lang_filter = "ru"; root.filter_catalog(root.search_query, "ru"); } }
-                        KeycapButton { text: "MULTI"; active: root.lang_filter == "multi"; clicked => { root.lang_filter = "multi"; root.filter_catalog(root.search_query, "multi"); } }
-                        KeycapButton { text: "EN"; active: root.lang_filter == "en"; clicked => { root.lang_filter = "en"; root.filter_catalog(root.search_query, "en"); } }
-                    }
+                        OledWell {
+                            VerticalLayout {
+                                spacing: 1px;
+                                for entry in root.catalog: Rectangle {
+                                    height: 58px;
+                                    background: Theme.surface_panel;
 
-                    OledWell {
-                        VerticalLayout {
-                            spacing: 1px;
-                            for entry in root.catalog: Rectangle {
-                                height: 50px;
-                                background: Theme.surface_panel;
-                                border-width: 1px;
-                                border-color: Theme.seam;
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 12px;
+                                        alignment: space-between;
 
-                                HorizontalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 10px;
-                                    alignment: space-between;
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        spacing: 3px;
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            Text { text: entry.name; font-family: Theme.font_mono; color: Theme.text_primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                                            Badge { text: entry.kind_label; badge_color: Theme.telemetry; }
-                                            Badge { text: entry.lang_code; badge_color: Theme.accent; }
-                                            Text { text: entry.size_label; font-family: Theme.font_mono; color: Theme.text_dim; font-size: 11px; vertical-alignment: center; }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 4px;
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                alignment: start;
+                                                Text { text: entry.name; font-family: Theme.font_mono; color: Theme.text_primary; font-size: Theme.size_mono; font-weight: 600; vertical-alignment: center; }
+                                                Tag { text: entry.kind_label; variant: 0; }
+                                                Tag { text: entry.lang_code; variant: 0; }
+                                                Text { text: entry.size_label; font-family: Theme.font_mono; color: Theme.text_dim; font-size: Theme.size_xs; vertical-alignment: center; }
+                                            }
+                                            Text {
+                                                text: entry.license_note;
+                                                font-family: Theme.font_sans;
+                                                color: Theme.text_dim;
+                                                font-size: Theme.size_sm;
+                                            }
                                         }
-                                        Text {
-                                            text: entry.license_note;
-                                            font-family: Theme.font_sans;
-                                            color: Theme.text_faint;
-                                            font-size: 11px;
-                                        }
-                                    }
 
-                                    KeycapButton {
-                                        text: entry.installed ? "УСТАНОВЛЕНО" : "СКАЧАТЬ";
-                                        primary: !entry.installed;
-                                        enabled: !entry.installed && !root.downloading;
-                                        y: 9px;
-                                        clicked => { root.download_model(entry.url, entry.filename); }
+                                        KeycapButton {
+                                            text: entry.installed ? "УСТАНОВЛЕНО" : "СКАЧАТЬ";
+                                            primary: !entry.installed;
+                                            small: true;
+                                            enabled: !entry.installed && !root.downloading;
+                                            y: 15px;
+                                            clicked => { root.download_model(entry.url, entry.filename); }
+                                        }
                                     }
                                 }
                             }

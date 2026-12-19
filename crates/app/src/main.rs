@@ -314,6 +314,7 @@ fn wire_callbacks(ui: &AppWindow, state: &Arc<Mutex<SharedState>>, hotkeys: &Rc<
                 EngineKind::Local
             };
             st.cfg.voice_mode = idx_to_voice_mode(ui.get_voice_mode_index());
+            st.cfg.moderation.only_channel_points = ui.get_only_channel_points();
             let out_dev = ui.get_output_device().to_string();
             st.cfg.audio.output_device = if out_dev.is_empty() { None } else { Some(out_dev) };
             let _ = st.channel_tx.send(st.cfg.channel.clone());
@@ -769,8 +770,51 @@ fn wire_callbacks(ui: &AppWindow, state: &Arc<Mutex<SharedState>>, hotkeys: &Rc<
             let Some(ui) = uw.upgrade() else { return };
             let mut st = st_c.lock().unwrap();
             st.cfg.moderation.only_reward_id = None;
+            st.cfg.moderation.only_reward_label = None;
             ui.set_only_reward_id("".into());
+            ui.set_only_reward_label("".into());
             save_and_push(&st);
+        });
+    }
+    {
+        let st_c = state.clone();
+        let uw = ui.as_weak();
+        ui.on_bind_reward(move |reward_id, label| {
+            let Some(ui) = uw.upgrade() else { return };
+            let rid = reward_id.trim().to_string();
+            if rid.is_empty() {
+                return;
+            }
+            let lbl = label.trim().to_string();
+            let mut st = st_c.lock().unwrap();
+            st.capturing_reward = false;
+            st.cfg.moderation.only_channel_points = true;
+            st.cfg.moderation.only_reward_id = Some(rid.clone());
+            st.cfg.moderation.only_reward_label = if lbl.is_empty() { None } else { Some(lbl.clone()) };
+            let _ = st
+                .cmd_tx
+                .send(OrchestratorCommand::SetCaptureNextReward(false));
+            save_and_push(&st);
+            ui.set_capturing_reward(false);
+            ui.set_only_channel_points(true);
+            ui.set_only_reward_id(rid.clone().into());
+            ui.set_only_reward_label(lbl.into());
+            ui.set_banner_is_error(false);
+            ui.set_banner_text(
+                format!("Привязана награда за баллы канала (ID: {rid}). Теперь озвучивается только она.").into(),
+            );
+        });
+    }
+    {
+        let st_c = state.clone();
+        ui.on_open_twitch_rewards(move || {
+            let ch = st_c.lock().unwrap().cfg.channel.trim().to_string();
+            let url = if ch.is_empty() {
+                "https://dashboard.twitch.tv/viewer-rewards/channel-points/rewards".to_string()
+            } else {
+                format!("https://dashboard.twitch.tv/u/{ch}/viewer-rewards/channel-points/rewards")
+            };
+            let _ = open::that(&url);
         });
     }
     {
@@ -1045,15 +1089,25 @@ fn handle_orchestrator_event(ui: &AppWindow, state: &Arc<Mutex<SharedState>>, ev
             user,
             preview,
         } => {
+            let short_preview: String = preview.chars().take(28).collect();
+            let auto_label = if short_preview.is_empty() {
+                format!("Награда от {user}")
+            } else {
+                format!("Награда от {user} («{short_preview}»)")
+            };
             let mut st = state.lock().unwrap();
             st.capturing_reward = false;
+            st.cfg.moderation.only_channel_points = true;
             st.cfg.moderation.only_reward_id = Some(reward_id.clone());
+            st.cfg.moderation.only_reward_label = Some(auto_label.clone());
             save_and_push(&st);
             ui.set_capturing_reward(false);
+            ui.set_only_channel_points(true);
             ui.set_only_reward_id(reward_id.clone().into());
+            ui.set_only_reward_label(auto_label.into());
             ui.set_banner_is_error(false);
             ui.set_banner_text(
-                format!("Поймана награда от {user} («{preview}»): ID {reward_id}").into(),
+                format!("Поймана награда от {user} («{preview}»). ID: {reward_id} — режим «Только баллы» активирован.").into(),
             );
         }
         OrchestratorEvent::Notice(msg) => {
@@ -1111,6 +1165,14 @@ fn sync_all_to_ui(ui: &AppWindow, st: &SharedState) {
         st.cfg
             .moderation
             .only_reward_id
+            .clone()
+            .unwrap_or_default()
+            .into(),
+    );
+    ui.set_only_reward_label(
+        st.cfg
+            .moderation
+            .only_reward_label
             .clone()
             .unwrap_or_default()
             .into(),
@@ -1351,6 +1413,8 @@ fn pull_safety_from_ui(ui: &AppWindow, m: &mut chatsynth_core::config::Moderatio
     m.only_channel_points = ui.get_only_channel_points();
     let rid = ui.get_only_reward_id().trim().to_string();
     m.only_reward_id = if rid.is_empty() { None } else { Some(rid) };
+    let rlbl = ui.get_only_reward_label().trim().to_string();
+    m.only_reward_label = if rlbl.is_empty() { None } else { Some(rlbl) };
     m.access_level = match ui.get_access_level_idx() {
         1 => AccessLevel::Subscribers,
         2 => AccessLevel::Vips,
