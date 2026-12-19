@@ -138,7 +138,7 @@ jobs:
           tag_name: latest
           name: "ChatSynth Latest (main)"
           target_commitish: ${{ github.sha }}
-          prerelease: true
+          prerelease: false
           make_latest: true
           files: |
             release-assets/chatsynth-windows-x64.zip
