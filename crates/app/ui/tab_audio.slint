@@ -18,6 +18,9 @@ export component TabAudio inherits VerticalLayout {
     in-out property <string> hk_panic: "Ctrl+Shift+F12";
     in property <string> hotkeys_status;
 
+    in-out property <bool> close_to_tray: false;
+    in-out property <bool> start_minimized_to_tray: false;
+
     callback refresh_devices();
     callback select_output_device(string);
     callback select_monitor_device(string);
@@ -26,12 +29,14 @@ export component TabAudio inherits VerticalLayout {
     callback open_vbcable_url();
     callback create_linux_sink();
     callback apply_hotkeys();
+    callback tray_settings_changed();
+    callback hide_to_tray();
 
     spacing: 14px;
 
     PageHeader {
         index_num: "05";
-        title: "Аудио и хоткеи";
+        title: "Аудио и система";
         right_meta: root.has_virtual_cable ? "VIRTUAL CABLE READY" : "VIRTUAL CABLE NOT DETECTED";
         right_color: root.has_virtual_cable ? Theme.success : Theme.warning;
     }
@@ -263,6 +268,44 @@ export component TabAudio inherits VerticalLayout {
                                 text: "ПРИМЕНИТЬ ХОТКЕИ";
                                 primary: true;
                                 clicked => { root.apply_hotkeys(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 04 · System Tray Frame
+            SwissFrame {
+                CellBar {
+                    label: "SYSTEM TRAY // СИСТЕМНЫЙ ТРЕЙ";
+                    right_text: root.close_to_tray ? "ACTIVE" : "OFF";
+                    right_color: root.close_to_tray ? Theme.accent : Theme.text_dim;
+                }
+
+                MatrixCell {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+
+                        ToggleSwitch {
+                            checked <=> root.close_to_tray;
+                            label: "Скрывать в системный трей при закрытии окна";
+                            description: "Кнопка закрытия (×) свернёт ChatSynth в трей и продолжит озвучку в фоне. Полный выход — через меню иконки в трее.";
+                            toggled => { root.tray_settings_changed(); }
+                        }
+
+                        if root.close_to_tray: ToggleSwitch {
+                            checked <=> root.start_minimized_to_tray;
+                            label: "Запускать свёрнутым в трей";
+                            description: "При запуске сразу сворачивать окно в системный трей (после первичной настройки).";
+                            toggled => { root.tray_settings_changed(); }
+                        }
+
+                        if root.close_to_tray: HorizontalLayout {
+                            alignment: start;
+                            KeycapButton {
+                                text: "СВЕРНУТЬ В ТРЕЙ СЕЙЧАС";
+                                clicked => { root.hide_to_tray(); }
                             }
                         }
                     }

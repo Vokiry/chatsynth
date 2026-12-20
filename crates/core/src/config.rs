@@ -251,6 +251,10 @@ impl Default for HotkeyConfig {
 #[serde(default)]
 pub struct AppConfig {
     pub onboarding_done: bool,
+    /// Hide the main window to the system tray instead of exiting when closed.
+    pub close_to_tray: bool,
+    /// Start hidden in the system tray when `close_to_tray` and `onboarding_done` are enabled.
+    pub start_minimized_to_tray: bool,
     pub channel: String,
     pub engine: EngineKind,
     pub voice_mode: VoiceMode,
@@ -388,6 +392,8 @@ mod tests {
         let path = dir.join("config.toml");
         let mut cfg = AppConfig {
             channel: "TestChannel".to_string(),
+            close_to_tray: true,
+            start_minimized_to_tray: true,
             ..Default::default()
         };
         cfg.moderation.only_channel_points = true;
@@ -397,6 +403,8 @@ mod tests {
 
         let loaded = AppConfig::load_from(&path).unwrap();
         assert_eq!(loaded.channel, "testchannel");
+        assert!(loaded.close_to_tray);
+        assert!(loaded.start_minimized_to_tray);
         assert!(loaded.moderation.only_channel_points);
         assert_eq!(loaded.moderation.only_reward_id.as_deref(), Some("abc-123"));
         let _ = std::fs::remove_dir_all(&dir);

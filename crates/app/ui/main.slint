@@ -7,11 +7,13 @@ import { TabLibrary } from "tab_library.slint";
 import { TabSafety } from "tab_safety.slint";
 import { TabAudio } from "tab_audio.slint";
 import { TabAbout } from "tab_about.slint";
+import { ChatSynthTray } from "tray.slint";
 
-export { FeedEntry, VoiceRow, OverrideRow, LocalModelRow, CatalogRow, DeviceRow }
+export { FeedEntry, VoiceRow, OverrideRow, LocalModelRow, CatalogRow, DeviceRow, ChatSynthTray }
 
 export component AppWindow inherits Window {
     title: "ChatSynth — Читалка чата Twitch";
+    icon: @image-url("../assets/brand/tray-icon.png");
     min-width: 1020px;
     min-height: 680px;
     preferred-width: 1200px;
@@ -106,6 +108,8 @@ export component AppWindow inherits Window {
     in-out property <string> hk_pause: "Ctrl+Shift+F10";
     in-out property <string> hk_panic: "Ctrl+Shift+F12";
     in property <string> hotkeys_status;
+    in-out property <bool> close_to_tray: false;
+    in-out property <bool> start_minimized_to_tray: false;
 
     // Callbacks
     callback onboarding_finished();
@@ -158,6 +162,8 @@ export component AppWindow inherits Window {
     callback open_vbcable_url();
     callback create_linux_sink();
     callback apply_hotkeys();
+    callback tray_settings_changed();
+    callback hide_to_tray();
     callback open_url(string);
 
     HorizontalLayout {
@@ -270,7 +276,7 @@ export component AppWindow inherits Window {
                         }
                         NavItem {
                             index_label: "05";
-                            label: "Аудио и хоткеи";
+                            label: "Аудио и система";
                             selected: root.active_tab == 4;
                             clicked => { root.active_tab = 4; }
                         }
@@ -520,6 +526,8 @@ export component AppWindow inherits Window {
                 hk_pause <=> root.hk_pause;
                 hk_panic <=> root.hk_panic;
                 hotkeys_status: root.hotkeys_status;
+                close_to_tray <=> root.close_to_tray;
+                start_minimized_to_tray <=> root.start_minimized_to_tray;
 
                 refresh_devices => { root.refresh_devices(); }
                 select_output_device(n) => { root.select_output_device(n); }
@@ -529,6 +537,8 @@ export component AppWindow inherits Window {
                 open_vbcable_url => { root.open_vbcable_url(); }
                 create_linux_sink => { root.create_linux_sink(); }
                 apply_hotkeys => { root.apply_hotkeys(); }
+                tray_settings_changed => { root.tray_settings_changed(); }
+                hide_to_tray => { root.hide_to_tray(); }
             }
 
             if root.active_tab == 5: TabAbout {

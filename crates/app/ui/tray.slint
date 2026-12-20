@@ -1,0 +1,44 @@
+export component ChatSynthTray inherits SystemTrayIcon {
+    in property <bool> tray_visible: false;
+    in property <bool> window_visible: true;
+    in property <bool> paused: false;
+    in property <string> status_tooltip: "ChatSynth";
+
+    callback toggle_window();
+    callback toggle_pause();
+    callback skip_current();
+    callback panic();
+    callback quit_app();
+
+    icon: @image-url("../assets/brand/tray-icon.png");
+    title: "ChatSynth";
+    tooltip: root.status_tooltip;
+    visible: root.tray_visible;
+
+    clicked => { root.toggle_window(); }
+
+    Menu {
+        MenuItem {
+            title: root.window_visible ? "Скрыть в трей" : "Показать окно";
+            activated => { root.toggle_window(); }
+        }
+        MenuSeparator {}
+        MenuItem {
+            title: root.paused ? "Продолжить озвучку" : "Пауза";
+            activated => { root.toggle_pause(); }
+        }
+        MenuItem {
+            title: "Пропустить текущее";
+            activated => { root.skip_current(); }
+        }
+        MenuItem {
+            title: "PANIC — Стоп всё";
+            activated => { root.panic(); }
+        }
+        MenuSeparator {}
+        MenuItem {
+            title: "Выход";
+            activated => { root.quit_app(); }
+        }
+    }
+}

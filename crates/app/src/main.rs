@@ -23,8 +23,8 @@ use chatsynth_core::twitch::run_twitch_loop;
 use chatsynth_core::voice::{TextLang, VoiceOption};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
-use slint::{ModelRc, SharedString, Timer, TimerMode, VecModel};
-use std::cell::RefCell;
+use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -127,6 +127,9 @@ fn main() -> anyhow::Result<()> {
 
     let ui = AppWindow::new()?;
     let ui_weak = ui.as_weak();
+    let tray = ChatSynthTray::new()?;
+    let tray_weak = tray.as_weak();
+    let window_visible = Rc::new(Cell::new(true));
 
     let hotkeys = Rc::new(RefCell::new(HotkeySlot {
         manager: init_hotkey_manager(),
@@ -151,24 +154,30 @@ fn main() -> anyhow::Result<()> {
         rt_handle: rt_handle.clone(),
     }));
 
-    // Initial UI population
-    {
+    // Initial UI & tray population
+    let start_hidden = {
         let st = state.lock().unwrap();
         sync_all_to_ui(&ui, &st);
         let status = register_hotkeys(&mut hotkeys.borrow_mut(), &st.cfg.hotkeys);
         ui.set_hotkeys_status(status.into());
-    }
+        tray.set_tray_visible(st.cfg.close_to_tray);
+        update_tray_tooltip(&tray, &ui);
+        st.cfg.close_to_tray && st.cfg.start_minimized_to_tray && st.cfg.onboarding_done
+    };
 
     // Forward orchestrator events to Slint event loop
     let state_ev = state.clone();
     let ui_weak_ev = ui_weak.clone();
+    let tray_weak_ev = tray_weak.clone();
     rt_handle.spawn(async move {
         while let Some(ev) = ui_rx.recv().await {
             let st_c = state_ev.clone();
             let uw = ui_weak_ev.clone();
+            let tw = tray_weak_ev.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = uw.upgrade() {
-                    handle_orchestrator_event(&ui, &st_c, ev);
+                    let tray_opt = tw.upgrade();
+                    handle_orchestrator_event(&ui, tray_opt.as_ref(), &st_c, ev);
                 }
             });
         }
@@ -214,9 +223,21 @@ fn main() -> anyhow::Result<()> {
         }
     });
 
-    wire_callbacks(&ui, &state, &hotkeys);
-    ui.run()?;
+    wire_callbacks(&ui, &tray, &state, &hotkeys, &window_visible);
+    wire_tray(&ui, &tray, &state, &window_visible);
 
+    if start_hidden {
+        window_visible.set(false);
+        tray.set_window_visible(false);
+    } else {
+        ui.show()?;
+        window_visible.set(true);
+        tray.set_window_visible(true);
+    }
+
+    slint::run_event_loop()?;
+
+    tray.set_tray_visible(false);
     drop(hk_timer);
     drop(rt);
     Ok(())
@@ -298,7 +319,116 @@ fn register_hotkeys(
     }
 }
 
-fn wire_callbacks(ui: &AppWindow, state: &Arc<Mutex<SharedState>>, hotkeys: &Rc<RefCell<HotkeySlot>>) {
+fn wire_tray(
+    ui: &AppWindow,
+    tray: &ChatSynthTray,
+    state: &Arc<Mutex<SharedState>>,
+    window_visible: &Rc<Cell<bool>>,
+) {
+    // Intercept main window close button (X)
+    {
+        let st_c = state.clone();
+        let tw = tray.as_weak();
+        let wv = window_visible.clone();
+        ui.window().on_close_requested(move || {
+            let close_to_tray = st_c.lock().unwrap().cfg.close_to_tray;
+            if close_to_tray {
+                wv.set(false);
+                if let Some(tray) = tw.upgrade() {
+                    tray.set_tray_visible(true);
+                    tray.set_window_visible(false);
+                }
+                CloseRequestResponse::HideWindow
+            } else {
+                wv.set(false);
+                if let Some(tray) = tw.upgrade() {
+                    tray.set_tray_visible(false);
+                }
+                let _ = slint::quit_event_loop();
+                CloseRequestResponse::HideWindow
+            }
+        });
+    }
+
+    // Left-click tray icon or "Показать окно / Скрыть в трей"
+    {
+        let uw = ui.as_weak();
+        let tw = tray.as_weak();
+        let wv = window_visible.clone();
+        tray.on_toggle_window(move || {
+            let Some(ui) = uw.upgrade() else { return };
+            if wv.get() {
+                let _ = ui.hide();
+                wv.set(false);
+                if let Some(tray) = tw.upgrade() {
+                    tray.set_window_visible(false);
+                }
+            } else {
+                let _ = ui.show();
+                wv.set(true);
+                if let Some(tray) = tw.upgrade() {
+                    tray.set_window_visible(true);
+                }
+            }
+        });
+    }
+
+    {
+        let st_c = state.clone();
+        tray.on_toggle_pause(move || {
+            let st = st_c.lock().unwrap();
+            let _ = st.cmd_tx.send(OrchestratorCommand::TogglePause);
+        });
+    }
+    {
+        let st_c = state.clone();
+        tray.on_skip_current(move || {
+            let st = st_c.lock().unwrap();
+            let _ = st.cmd_tx.send(OrchestratorCommand::Skip);
+        });
+    }
+    {
+        let st_c = state.clone();
+        tray.on_panic(move || {
+            let st = st_c.lock().unwrap();
+            let _ = st.cmd_tx.send(OrchestratorCommand::Panic);
+        });
+    }
+    {
+        let uw = ui.as_weak();
+        let tw = tray.as_weak();
+        let wv = window_visible.clone();
+        tray.on_quit_app(move || {
+            wv.set(false);
+            if let Some(tray) = tw.upgrade() {
+                tray.set_tray_visible(false);
+            }
+            if let Some(ui) = uw.upgrade() {
+                let _ = ui.hide();
+            }
+            let _ = slint::quit_event_loop();
+        });
+    }
+}
+
+fn update_tray_tooltip(tray: &ChatSynthTray, ui: &AppWindow) {
+    let tip = if ui.get_paused() {
+        "ChatSynth — Пауза".to_string()
+    } else if ui.get_connected() && !ui.get_channel_input().is_empty() {
+        format!("ChatSynth — #{}", ui.get_channel_input())
+    } else {
+        "ChatSynth — Ожидание".to_string()
+    };
+    tray.set_status_tooltip(tip.into());
+}
+
+fn wire_callbacks(
+    ui: &AppWindow,
+    tray: &ChatSynthTray,
+    state: &Arc<Mutex<SharedState>>,
+    hotkeys: &Rc<RefCell<HotkeySlot>>,
+    window_visible: &Rc<Cell<bool>>,
+) {
     // Onboarding
     {
         let st_c = state.clone();
@@ -1000,6 +1130,36 @@ fn wire_callbacks(ui: &AppWindow, state: &Arc<Mutex<SharedState>>, hotkeys: &Rc<
         });
     }
     {
+        let st_c = state.clone();
+        let uw = ui.as_weak();
+        let tw = tray.as_weak();
+        ui.on_tray_settings_changed(move || {
+            let Some(ui) = uw.upgrade() else { return };
+            let mut st = st_c.lock().unwrap();
+            st.cfg.close_to_tray = ui.get_close_to_tray();
+            st.cfg.start_minimized_to_tray = ui.get_start_minimized_to_tray();
+            if let Some(tray) = tw.upgrade() {
+                tray.set_tray_visible(st.cfg.close_to_tray);
+                update_tray_tooltip(&tray, &ui);
+            }
+            save_and_push(&st);
+        });
+    }
+    {
+        let uw = ui.as_weak();
+        let tw = tray.as_weak();
+        let wv = window_visible.clone();
+        ui.on_hide_to_tray(move || {
+            let Some(ui) = uw.upgrade() else { return };
+            wv.set(false);
+            if let Some(tray) = tw.upgrade() {
+                tray.set_tray_visible(true);
+                tray.set_window_visible(false);
+            }
+            let _ = ui.hide();
+        });
+    }
+    {
         ui.on_open_url(move |url| {
             let _ = open::that(url.as_str());
         });
@@ -1028,7 +1188,12 @@ fn rescan_and_sync(ui: &AppWindow, state: &Arc<Mutex<SharedState>>) {
     sync_catalog_to_ui(ui, &st);
 }
 
-fn handle_orchestrator_event(ui: &AppWindow, state: &Arc<Mutex<SharedState>>, ev: OrchestratorEvent) {
+fn handle_orchestrator_event(
+    ui: &AppWindow,
+    tray: Option<&ChatSynthTray>,
+    state: &Arc<Mutex<SharedState>>,
+    ev: OrchestratorEvent,
+) {
     match ev {
         OrchestratorEvent::TwitchStatus {
             connected,
@@ -1037,6 +1202,9 @@ fn handle_orchestrator_event(ui: &AppWindow, state: &Arc<Mutex<SharedState>>, ev
         } => {
             ui.set_connected(connected);
             ui.set_status_detail(detail.into());
+            if let Some(t) = tray {
+                update_tray_tooltip(t, ui);
+            }
         }
         OrchestratorEvent::FeedAdd(item) => {
             let entry = FeedEntry {
@@ -1083,6 +1251,10 @@ fn handle_orchestrator_event(ui: &AppWindow, state: &Arc<Mutex<SharedState>>, ev
         }
         OrchestratorEvent::PausedChanged(p) => {
             ui.set_paused(p);
+            if let Some(t) = tray {
+                t.set_paused(p);
+                update_tray_tooltip(t, ui);
+            }
         }
         OrchestratorEvent::RewardCaptured {
             reward_id,
@@ -1154,6 +1326,8 @@ fn save_and_push(st: &SharedState) {
 
 fn sync_all_to_ui(ui: &AppWindow, st: &SharedState) {
     ui.set_onboarding_done(st.cfg.onboarding_done);
+    ui.set_close_to_tray(st.cfg.close_to_tray);
+    ui.set_start_minimized_to_tray(st.cfg.start_minimized_to_tray);
     ui.set_channel_input(st.cfg.channel.clone().into());
     ui.set_is_linux(cfg!(target_os = "linux"));
 
