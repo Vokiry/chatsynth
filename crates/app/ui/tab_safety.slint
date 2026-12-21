@@ -10,6 +10,13 @@ export component TabSafety inherits VerticalLayout {
     in-out property <string> only_reward_id: "";
     in-out property <string> only_reward_label: "";
     in-out property <bool> capturing_reward: false;
+    in-out property <bool> auto_manage_redemptions: true;
+    in-out property <string> reward_no_input_template: "{user} активировал награду {reward}";
+    in property <bool> oauth_logged_in: false;
+    in property <bool> oauth_in_progress: false;
+    in property <string> oauth_user_login: "";
+    in property <bool> eventsub_connected: false;
+    in property <string> eventsub_status: "";
 
     in-out property <int> access_level_idx: 0;
     in-out property <int> min_bits: 0;
@@ -47,6 +54,9 @@ export component TabSafety inherits VerticalLayout {
     callback toggle_capture_reward();
     callback clear_reward_id();
     callback open_twitch_rewards();
+    callback twitch_login();
+    callback twitch_login_cancel();
+    callback twitch_logout();
     callback add_banned_word(string);
     callback remove_banned_word(int);
     callback add_blacklist_user(string);
@@ -90,11 +100,89 @@ export component TabSafety inherits VerticalLayout {
                         padding: 16px;
                         spacing: 12px;
 
+                        // Twitch OAuth Account Row
+                        OledWell {
+                            HorizontalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+                                alignment: space-between;
+
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    Tag {
+                                        text: root.oauth_logged_in
+                                            ? ("TWITCH · @" + root.oauth_user_login)
+                                            : (root.oauth_in_progress ? "ОЖИДАНИЕ ВХОДА..." : "TWITCH OAUTH · НЕ ПОДКЛЮЧЁН");
+                                        variant: root.oauth_logged_in ? (root.eventsub_connected ? 4 : 2) : 0;
+                                        show_lamp: true;
+                                        y: 2px;
+                                    }
+                                    Text {
+                                        text: root.oauth_logged_in
+                                            ? root.eventsub_status
+                                            : "Войдите для доступа к списку наград, их созданию и авто-возврату баллов";
+                                        font-family: Theme.font_sans;
+                                        color: Theme.text_muted;
+                                        font-size: Theme.size_sm;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    if !root.oauth_logged_in && !root.oauth_in_progress: KeycapButton {
+                                        text: "ВОЙТИ В TWITCH";
+                                        soul: true;
+                                        small: true;
+                                        clicked => { root.twitch_login(); }
+                                    }
+                                    if root.oauth_in_progress: KeycapButton {
+                                        text: "ОТМЕНА";
+                                        danger: true;
+                                        small: true;
+                                        clicked => { root.twitch_login_cancel(); }
+                                    }
+                                    if root.oauth_logged_in: KeycapButton {
+                                        text: "ВЫЙТИ";
+                                        ghost: true;
+                                        small: true;
+                                        clicked => { root.twitch_logout(); }
+                                    }
+                                }
+                            }
+                        }
+
                         ToggleSwitch {
                             checked <=> root.only_channel_points;
                             label: "Озвучивать только сообщения за баллы канала";
-                            description: "Обычные сообщения в чате игнорируются. Требуется награда Twitch с опцией «Требовать от зрителя ввод текста».";
+                            description: "Обычные сообщения в чате игнорируются. При входе через Twitch работают также награды без текстового поля.";
                             toggled => { root.changed(); }
+                        }
+
+                        ToggleSwitch {
+                            checked <=> root.auto_manage_redemptions;
+                            label: "Авто-подтверждать озвученные и возвращать баллы при фильтрации";
+                            description: "Работает для наград, созданных прямо в ChatSynth (ограничение Twitch API).";
+                            toggled => { root.changed(); }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: "БЕЗ ТЕКСТА:";
+                                font-family: Theme.font_mono;
+                                color: Theme.text_dim;
+                                font-size: Theme.size_xs;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            StyledInput {
+                                horizontal-stretch: 1;
+                                mono: true;
+                                text <=> root.reward_no_input_template;
+                                placeholder: "{user} активировал награду {reward}";
+                                edited => { root.changed(); }
+                            }
                         }
 
                         HorizontalLayout {
@@ -103,13 +191,13 @@ export component TabSafety inherits VerticalLayout {
                                 horizontal-stretch: 1;
                                 mono: true;
                                 text <=> root.only_reward_id;
-                                placeholder: "UUID награды (пусто = любые текстовые награды)";
+                                placeholder: "UUID награды (пусто = любые награды канала)";
                                 accepted => { root.changed(); }
                                 edited => { root.changed(); }
                             }
                             KeycapButton {
-                                text: root.capturing_reward ? "ОТМЕНА ЗАХВАТА" : "ПОЙМАТЬ НАГРАДУ";
-                                soul: !root.capturing_reward;
+                                text: root.capturing_reward ? "ОТМЕНА ЗАХВАТА" : "ПОЙМАТЬ В ЧАТЕ";
+                                ghost: !root.capturing_reward;
                                 danger: root.capturing_reward;
                                 clicked => { root.toggle_capture_reward(); }
                             }
@@ -129,7 +217,7 @@ export component TabSafety inherits VerticalLayout {
                             StyledInput {
                                 horizontal-stretch: 1;
                                 text <=> root.only_reward_label;
-                                placeholder: "Подпись для себя (напр.: Озвучка 500 баллов)";
+                                placeholder: "Подпись награды (автозаполняется при выборе из списка)";
                                 accepted => { root.changed(); }
                                 edited => { root.changed(); }
                             }

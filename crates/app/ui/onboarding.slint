@@ -6,6 +6,9 @@ export component OnboardingOverlay inherits Rectangle {
     in-out property <int> step: 0;
     in-out property <string> channel_input;
     in-out property <bool> only_channel_points: false;
+    in property <bool> oauth_logged_in: false;
+    in property <bool> oauth_in_progress: false;
+    in property <string> oauth_user_login: "";
     in-out property <int> engine_index: 0; // 0 = Yandex, 1 = Local
     in-out property <int> voice_mode_index: 1; // 0 = Single, 1 = Hash, 2 = Random
     in property <[DeviceRow]> devices;
@@ -17,6 +20,8 @@ export component OnboardingOverlay inherits Rectangle {
     callback test_audio();
     callback open_vbcable_url();
     callback create_linux_sink();
+    callback twitch_login();
+    callback twitch_login_cancel();
     callback finish();
 
     background: Theme.surface_canvas;
@@ -99,20 +104,40 @@ export component OnboardingOverlay inherits Rectangle {
                                 font-weight: 700;
                             }
                             Text {
-                                text: "Авторизация не требуется — программа читает публичный чат. Введите ник канала или ссылку.";
+                                text: "Войдите через Twitch (рекомендуется для наград за баллы канала) или просто введите ник канала для анонимного чтения.";
                                 font-family: Theme.font_sans;
                                 color: Theme.text_muted;
                                 font-size: Theme.size_ui;
                                 wrap: word-wrap;
                             }
-                            StyledInput {
-                                text <=> root.channel_input;
-                                mono: true;
-                                placeholder: "sewsnek или twitch.tv/sewsnek";
-                                accepted => {
-                                    if root.channel_input != "" {
-                                        root.step = 1;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                StyledInput {
+                                    horizontal-stretch: 1;
+                                    text <=> root.channel_input;
+                                    mono: true;
+                                    placeholder: "sewsnek или twitch.tv/sewsnek";
+                                    accepted => {
+                                        if root.channel_input != "" {
+                                            root.step = 1;
+                                        }
                                     }
+                                }
+                                if !root.oauth_logged_in && !root.oauth_in_progress: KeycapButton {
+                                    text: "ВОЙТИ В TWITCH";
+                                    soul: true;
+                                    clicked => { root.twitch_login(); }
+                                }
+                                if root.oauth_in_progress: KeycapButton {
+                                    text: "ОТМЕНА...";
+                                    danger: true;
+                                    clicked => { root.twitch_login_cancel(); }
+                                }
+                                if root.oauth_logged_in: Tag {
+                                    text: "OK · @" + root.oauth_user_login;
+                                    variant: 4;
+                                    show_lamp: true;
+                                    y: 6px;
                                 }
                             }
 
@@ -145,7 +170,7 @@ export component OnboardingOverlay inherits Rectangle {
                                     VerticalLayout {
                                         padding: 12px;
                                         Text {
-                                            text: "Для озвучки за баллы нужна награда Twitch с включённой галочкой «Требовать ввод текста». Привязать конкретную награду в 1 клик можно сразу на главном экране.";
+                                            text: "После входа через Twitch вы сможете выбрать любую награду из списка или создать награду TTS прямо в ChatSynth (с авто-возвратом баллов).";
                                             font-family: Theme.font_sans;
                                             color: Theme.text_secondary;
                                             font-size: Theme.size_sm;

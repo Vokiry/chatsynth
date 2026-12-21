@@ -1,5 +1,5 @@
 import { Theme, NavItem, AlertBox, KeycapButton, Tag, OledWell, ArtFrame, StatusDiode } from "theme.slint";
-import { FeedEntry, VoiceRow, OverrideRow, LocalModelRow, CatalogRow, DeviceRow } from "types.slint";
+import { FeedEntry, VoiceRow, OverrideRow, LocalModelRow, CatalogRow, DeviceRow, RewardRow } from "types.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { TabChat } from "tab_chat.slint";
 import { TabVoices } from "tab_voices.slint";
@@ -9,7 +9,7 @@ import { TabAudio } from "tab_audio.slint";
 import { TabAbout } from "tab_about.slint";
 import { ChatSynthTray } from "tray.slint";
 
-export { FeedEntry, VoiceRow, OverrideRow, LocalModelRow, CatalogRow, DeviceRow, ChatSynthTray }
+export { FeedEntry, VoiceRow, OverrideRow, LocalModelRow, CatalogRow, DeviceRow, RewardRow, ChatSynthTray }
 
 export component AppWindow inherits Window {
     title: "ChatSynth — Читалка чата Twitch";
@@ -69,6 +69,18 @@ export component AppWindow inherits Window {
     in-out property <string> only_reward_id;
     in-out property <string> only_reward_label;
     in-out property <bool> capturing_reward;
+    in-out property <bool> auto_manage_redemptions: true;
+    in-out property <string> reward_no_input_template: "{user} активировал награду {reward}";
+
+    // Twitch OAuth + EventSub + Helix Rewards state
+    in property <bool> oauth_logged_in: false;
+    in property <bool> oauth_in_progress: false;
+    in property <string> oauth_user_login: "";
+    in property <bool> eventsub_connected: false;
+    in property <string> eventsub_status: "";
+    in property <[RewardRow]> twitch_rewards;
+    in property <bool> rewards_loading: false;
+    in property <string> rewards_error: "";
     in-out property <int> access_level_idx: 0;
     in-out property <int> min_bits: 0;
     in-out property <bool> only_highlighted: false;
@@ -147,6 +159,14 @@ export component AppWindow inherits Window {
     callback clear_reward_id();
     callback bind_reward(string, string);
     callback open_twitch_rewards();
+    callback twitch_login();
+    callback twitch_login_cancel();
+    callback twitch_logout();
+    callback refresh_rewards();
+    callback select_reward(string, string);
+    callback create_reward(string, string, string, bool);
+    callback toggle_reward_enabled(string, bool);
+    callback delete_reward(string);
     callback add_banned_word(string);
     callback remove_banned_word(int);
     callback add_blacklist_user(string);
@@ -391,6 +411,15 @@ export component AppWindow inherits Window {
                 only_reward_id <=> root.only_reward_id;
                 only_reward_label <=> root.only_reward_label;
                 capturing_reward <=> root.capturing_reward;
+                oauth_logged_in: root.oauth_logged_in;
+                oauth_in_progress: root.oauth_in_progress;
+                oauth_user_login: root.oauth_user_login;
+                eventsub_connected: root.eventsub_connected;
+                eventsub_status: root.eventsub_status;
+                twitch_rewards: root.twitch_rewards;
+                rewards_loading: root.rewards_loading;
+                rewards_error: root.rewards_error;
+                auto_manage_redemptions <=> root.auto_manage_redemptions;
                 show_filtered <=> root.show_filtered;
                 is_speaking: root.is_speaking;
                 now_user: root.now_user;
@@ -405,6 +434,14 @@ export component AppWindow inherits Window {
                 bind_reward(rid, lbl) => { root.bind_reward(rid, lbl); }
                 open_twitch_rewards => { root.open_twitch_rewards(); }
                 safety_changed => { root.safety_changed(); }
+                twitch_login => { root.twitch_login(); }
+                twitch_login_cancel => { root.twitch_login_cancel(); }
+                twitch_logout => { root.twitch_logout(); }
+                refresh_rewards => { root.refresh_rewards(); }
+                select_reward(id, lbl) => { root.select_reward(id, lbl); }
+                create_reward(t, c, p, r) => { root.create_reward(t, c, p, r); }
+                toggle_reward_enabled(id, en) => { root.toggle_reward_enabled(id, en); }
+                delete_reward(id) => { root.delete_reward(id); }
                 toggle_pause => { root.toggle_pause(); }
                 skip_current => { root.skip_current(); }
                 clear_queue => { root.clear_queue(); }
@@ -474,6 +511,13 @@ export component AppWindow inherits Window {
                 only_reward_id <=> root.only_reward_id;
                 only_reward_label <=> root.only_reward_label;
                 capturing_reward <=> root.capturing_reward;
+                auto_manage_redemptions <=> root.auto_manage_redemptions;
+                reward_no_input_template <=> root.reward_no_input_template;
+                oauth_logged_in: root.oauth_logged_in;
+                oauth_in_progress: root.oauth_in_progress;
+                oauth_user_login: root.oauth_user_login;
+                eventsub_connected: root.eventsub_connected;
+                eventsub_status: root.eventsub_status;
                 access_level_idx <=> root.access_level_idx;
                 min_bits <=> root.min_bits;
                 only_highlighted <=> root.only_highlighted;
@@ -503,6 +547,9 @@ export component AppWindow inherits Window {
                 toggle_capture_reward => { root.toggle_capture_reward(); }
                 clear_reward_id => { root.clear_reward_id(); }
                 open_twitch_rewards => { root.open_twitch_rewards(); }
+                twitch_login => { root.twitch_login(); }
+                twitch_login_cancel => { root.twitch_login_cancel(); }
+                twitch_logout => { root.twitch_logout(); }
                 add_banned_word(w) => { root.add_banned_word(w); }
                 remove_banned_word(i) => { root.remove_banned_word(i); }
                 add_blacklist_user(u) => { root.add_blacklist_user(u); }
@@ -553,6 +600,9 @@ export component AppWindow inherits Window {
         height: 100%;
         channel_input <=> root.channel_input;
         only_channel_points <=> root.only_channel_points;
+        oauth_logged_in: root.oauth_logged_in;
+        oauth_in_progress: root.oauth_in_progress;
+        oauth_user_login: root.oauth_user_login;
         engine_index <=> root.engine_index;
         voice_mode_index <=> root.voice_mode_index;
         devices: root.devices;
@@ -564,6 +614,8 @@ export component AppWindow inherits Window {
         test_audio => { root.test_audio(); }
         open_vbcable_url => { root.open_vbcable_url(); }
         create_linux_sink => { root.create_linux_sink(); }
+        twitch_login => { root.twitch_login(); }
+        twitch_login_cancel => { root.twitch_login_cancel(); }
         finish => {
             root.onboarding_done = true;
             root.onboarding_finished();

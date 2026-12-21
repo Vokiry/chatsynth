@@ -4,7 +4,9 @@ use crate::emotes::fetch_third_party_emotes;
 use crate::moderation::{FilterReason, ModerationOutcome, ModerationPipeline};
 use crate::tts::AudioClip;
 use crate::tts::yandex::{YandexTtsClient, yandex_voice_label, yandex_voice_options};
-use crate::twitch::{ChatMessage, TwitchEvent};
+use crate::twitch::{ChatBadges, ChatMessage, TwitchEvent};
+use crate::twitch_eventsub::ChannelPointRedemption;
+use crate::twitch_oauth::RedemptionStatus;
 use crate::voice::{
     TextLang, VoiceOption, select_local_voice, select_yandex_voice, split_language_segments,
 };
@@ -180,6 +182,12 @@ pub enum OrchestratorCommand {
     ClearQueue,
     Panic,
     SetCaptureNextReward(bool),
+    SetEventSubState {
+        active: bool,
+        broadcaster_login: String,
+    },
+    SetManageableRewards(HashSet<String>),
+    RedemptionReceived(ChannelPointRedemption),
     SpeakPreview {
         text: String,
         voice_id: String,
@@ -208,8 +216,19 @@ pub enum OrchestratorEvent {
         user: String,
         preview: String,
     },
+    UpdateRedemption {
+        reward_id: String,
+        redemption_id: String,
+        status: RedemptionStatus,
+    },
     Notice(String),
     Error(String),
+}
+
+#[derive(Debug, Clone)]
+struct RedemptionMeta {
+    reward_id: String,
+    redemption_id: String,
 }
 
 struct QueuedItem {
@@ -221,6 +240,7 @@ struct QueuedItem {
     ready_at: Instant,
     synth_input: SynthesisInput,
     prefetch: Option<PrefetchSlot>,
+    redemption: Option<RedemptionMeta>,
 }
 
 struct PrefetchSlot {
@@ -233,6 +253,7 @@ struct ActivePlayback {
     user_login: String,
     cancel: Arc<AtomicBool>,
     abort: AbortHandle,
+    redemption: Option<RedemptionMeta>,
 }
 
 struct PlaybackDone {
@@ -258,6 +279,9 @@ pub async fn run_orchestrator(
     let mut ready: VecDeque<QueuedItem> = VecDeque::new();
     let mut paused = false;
     let mut capture_next_reward = false;
+    let mut eventsub_active = false;
+    let mut eventsub_broadcaster = String::new();
+    let mut manageable_rewards: HashSet<String> = HashSet::new();
     let mut active: Option<ActivePlayback> = None;
 
     let (done_tx, mut done_rx) = mpsc::unbounded_channel::<PlaybackDone>();
@@ -284,16 +308,19 @@ pub async fn run_orchestrator(
             }
             Some(done) = done_rx.recv() => {
                 if active.as_ref().is_some_and(|a| a.msg_id == done.msg_id) {
-                    active = None;
+                    let finished = active.take();
                     let _ = ui_tx.send(OrchestratorEvent::NowSpeaking(None));
-                    let status = if done.was_cancelled {
-                        FeedStatus::Cancelled
+                    let (status, redemp_status) = if done.was_cancelled {
+                        (FeedStatus::Cancelled, RedemptionStatus::Canceled)
                     } else if let Some(err) = done.err {
                         let _ = ui_tx.send(OrchestratorEvent::Error(err.clone()));
-                        FeedStatus::Error(err)
+                        (FeedStatus::Error(err), RedemptionStatus::Canceled)
                     } else {
-                        FeedStatus::Spoken
+                        (FeedStatus::Spoken, RedemptionStatus::Fulfilled)
                     };
+                    if let Some(act) = finished {
+                        emit_redemption_update(act.redemption, redemp_status, &ui_tx);
+                    }
                     let _ = ui_tx.send(OrchestratorEvent::FeedUpdateStatus {
                         msg_id: done.msg_id,
                         status,
@@ -343,6 +370,116 @@ pub async fn run_orchestrator(
                     OrchestratorCommand::SetCaptureNextReward(enabled) => {
                         capture_next_reward = enabled;
                     }
+                    OrchestratorCommand::SetEventSubState {
+                        active: es_active,
+                        broadcaster_login,
+                    } => {
+                        eventsub_active = es_active;
+                        eventsub_broadcaster = broadcaster_login.to_lowercase();
+                    }
+                    OrchestratorCommand::SetManageableRewards(ids) => {
+                        manageable_rewards = ids;
+                    }
+                    OrchestratorCommand::RedemptionReceived(redemption) => {
+                        if capture_next_reward {
+                            capture_next_reward = false;
+                            cfg.moderation.only_reward_id = Some(redemption.reward_id.clone());
+                            let _ = ui_tx.send(OrchestratorEvent::RewardCaptured {
+                                reward_id: redemption.reward_id.clone(),
+                                user: redemption.display_name.clone(),
+                                preview: if redemption.user_input.is_empty() {
+                                    redemption.reward_title.clone()
+                                } else {
+                                    redemption.user_input.clone()
+                                },
+                            });
+                        }
+
+                        // If a specific reward is bound and this is a different one, do NOT
+                        // auto-refund the unrelated reward — just ignore it cleanly.
+                        if let Some(target_id) = cfg
+                            .moderation
+                            .only_reward_id
+                            .as_deref()
+                            .filter(|s| !s.is_empty())
+                            && redemption.reward_id != target_id
+                        {
+                            let _ = ui_tx.send(OrchestratorEvent::FeedAdd(FeedItem {
+                                msg_id: format!("redemp-{}", redemption.redemption_id),
+                                user_login: redemption.user_login,
+                                display_name: redemption.display_name,
+                                text: if redemption.user_input.is_empty() {
+                                    format!("[{}]", redemption.reward_title)
+                                } else {
+                                    redemption.user_input
+                                },
+                                voice_label: String::new(),
+                                voice_id: String::new(),
+                                status: FeedStatus::Filtered("другая награда".into()),
+                                reward_id: Some(redemption.reward_id),
+                            }));
+                        } else {
+                            let managed_meta = if cfg.moderation.auto_manage_redemptions
+                                && manageable_rewards.contains(&redemption.reward_id)
+                            {
+                                Some(RedemptionMeta {
+                                    reward_id: redemption.reward_id.clone(),
+                                    redemption_id: redemption.redemption_id.clone(),
+                                })
+                            } else {
+                                None
+                            };
+
+                            let is_no_input = redemption.user_input.trim().is_empty();
+                            let text = if is_no_input {
+                                let tpl = cfg.moderation.reward_no_input_template.trim();
+                                if tpl.is_empty() {
+                                    format!(
+                                        "{} активировал награду {}",
+                                        redemption.display_name, redemption.reward_title
+                                    )
+                                } else {
+                                    tpl.replace("{user}", &redemption.display_name)
+                                        .replace("{reward}", &redemption.reward_title)
+                                }
+                            } else {
+                                redemption.user_input.clone()
+                            };
+
+                            let msg = ChatMessage {
+                                id: format!("redemp-{}", redemption.redemption_id),
+                                user_id: redemption.user_id,
+                                login: redemption.user_login,
+                                display_name: redemption.display_name,
+                                text,
+                                badges: ChatBadges::default(),
+                                bits: 0,
+                                is_highlighted: false,
+                                is_first_msg: false,
+                                custom_reward_id: Some(redemption.reward_id),
+                                emote_ranges: Vec::new(),
+                            };
+
+                            let mut effective_cfg = cfg.clone();
+                            if is_no_input {
+                                // Template already includes the username; avoid double-prefixing.
+                                effective_cfg.moderation.speak_username = false;
+                            }
+
+                            handle_chat_message(
+                                msg,
+                                &effective_cfg,
+                                &mut pipeline,
+                                &third_party_emotes,
+                                &yandex_voices,
+                                &local_voices,
+                                &mut pending,
+                                &mut ready,
+                                &ui_tx,
+                                managed_meta,
+                            );
+                        }
+                    }
                     OrchestratorCommand::SpeakPreview { text, voice_id, engine } => {
                         seq_counter += 1;
                         let msg_id = format!("preview-{seq_counter}");
@@ -366,6 +503,7 @@ pub async fn run_orchestrator(
                                 emotion,
                             },
                             prefetch: None,
+                            redemption: None,
                         };
                         ready.push_front(item);
                     }
@@ -447,6 +585,16 @@ pub async fn run_orchestrator(
                             msg.id = format!("msg-{seq_counter}");
                         }
 
+                        // Deduplicate: when EventSub is active on the current channel,
+                        // Channel Points redemptions arrive via EventSub with full metadata.
+                        if eventsub_active
+                            && !eventsub_broadcaster.is_empty()
+                            && cfg.channel.eq_ignore_ascii_case(&eventsub_broadcaster)
+                            && msg.custom_reward_id.is_some()
+                        {
+                            continue;
+                        }
+
                         if capture_next_reward
                             && let Some(reward_id) = &msg.custom_reward_id
                         {
@@ -469,6 +617,7 @@ pub async fn run_orchestrator(
                             &mut pending,
                             &mut ready,
                             &ui_tx,
+                            None,
                         );
                     }
                 }
@@ -533,6 +682,7 @@ pub async fn run_orchestrator(
                 user_login,
                 cancel,
                 abort: handle.abort_handle(),
+                redemption: item.redemption,
             });
         }
 
@@ -570,9 +720,11 @@ fn handle_chat_message(
     pending: &mut VecDeque<QueuedItem>,
     ready: &mut VecDeque<QueuedItem>,
     ui_tx: &mpsc::UnboundedSender<OrchestratorEvent>,
+    redemption: Option<RedemptionMeta>,
 ) {
     match pipeline.process(&msg, third_party_emotes, &cfg.moderation) {
         ModerationOutcome::Filtered(reason) => {
+            emit_redemption_update(redemption, RedemptionStatus::Canceled, ui_tx);
             if !matches!(reason, FilterReason::BlacklistedUser) {
                 let _ = ui_tx.send(OrchestratorEvent::FeedAdd(FeedItem {
                     msg_id: msg.id,
@@ -613,6 +765,7 @@ fn handle_chat_message(
                 }
                 EngineKind::Local => {
                     if local_voices.is_empty() {
+                        emit_redemption_update(redemption, RedemptionStatus::Canceled, ui_tx);
                         let _ = ui_tx.send(OrchestratorEvent::FeedAdd(FeedItem {
                             msg_id: msg.id,
                             user_login: msg.login,
@@ -698,6 +851,7 @@ fn handle_chat_message(
                 ready_at: Instant::now() + delay,
                 synth_input,
                 prefetch: None,
+                redemption,
             };
 
             if delay.is_zero() {
@@ -720,6 +874,20 @@ fn resolve_voice_label(engine: EngineKind, voice_id: &str, local_voices: &[Voice
     }
 }
 
+fn emit_redemption_update(
+    redemption: Option<RedemptionMeta>,
+    status: RedemptionStatus,
+    ui_tx: &mpsc::UnboundedSender<OrchestratorEvent>,
+) {
+    if let Some(meta) = redemption {
+        let _ = ui_tx.send(OrchestratorEvent::UpdateRedemption {
+            reward_id: meta.reward_id,
+            redemption_id: meta.redemption_id,
+            status,
+        });
+    }
+}
+
 fn push_pending(
     pending: &mut VecDeque<QueuedItem>,
     ready: &mut VecDeque<QueuedItem>,
@@ -731,6 +899,7 @@ fn push_pending(
     while pending.len() + ready.len() >= max_len {
         match mod_cfg.queue_overflow {
             QueueOverflow::DropNewest => {
+                emit_redemption_update(item.redemption, RedemptionStatus::Canceled, ui_tx);
                 let _ = ui_tx.send(OrchestratorEvent::FeedUpdateStatus {
                     msg_id: item.msg_id,
                     status: FeedStatus::Cancelled,
@@ -742,6 +911,7 @@ fn push_pending(
                     if let Some(pf) = dropped.prefetch.take() {
                         pf.abort.abort();
                     }
+                    emit_redemption_update(dropped.redemption, RedemptionStatus::Canceled, ui_tx);
                     let _ = ui_tx.send(OrchestratorEvent::FeedUpdateStatus {
                         msg_id: dropped.msg_id,
                         status: FeedStatus::Cancelled,
@@ -765,6 +935,7 @@ fn push_ready(
     while ready.len() >= max_len {
         match mod_cfg.queue_overflow {
             QueueOverflow::DropNewest => {
+                emit_redemption_update(item.redemption, RedemptionStatus::Canceled, ui_tx);
                 let _ = ui_tx.send(OrchestratorEvent::FeedUpdateStatus {
                     msg_id: item.msg_id,
                     status: FeedStatus::Cancelled,
@@ -776,6 +947,7 @@ fn push_ready(
                     if let Some(pf) = dropped.prefetch.take() {
                         pf.abort.abort();
                     }
+                    emit_redemption_update(dropped.redemption, RedemptionStatus::Canceled, ui_tx);
                     let _ = ui_tx.send(OrchestratorEvent::FeedUpdateStatus {
                         msg_id: dropped.msg_id,
                         status: FeedStatus::Cancelled,
@@ -798,6 +970,7 @@ fn clear_queues(
         if let Some(pf) = item.prefetch.take() {
             pf.abort.abort();
         }
+        emit_redemption_update(item.redemption, RedemptionStatus::Canceled, ui_tx);
         let _ = ui_tx.send(OrchestratorEvent::FeedUpdateStatus {
             msg_id: item.msg_id,
             status: FeedStatus::Cancelled,
@@ -842,6 +1015,7 @@ fn retain_queue<F>(
             if let Some(pf) = item.prefetch.take() {
                 pf.abort.abort();
             }
+            emit_redemption_update(item.redemption, RedemptionStatus::Canceled, ui_tx);
             let _ = ui_tx.send(OrchestratorEvent::FeedUpdateStatus {
                 msg_id: item.msg_id,
                 status: FeedStatus::Cancelled,
@@ -1039,5 +1213,123 @@ mod tests {
             }
         }
         assert!(saw_paused);
+    }
+
+    #[tokio::test]
+    async fn eventsub_redemption_dedup_fulfill_and_refund() {
+        let mut cfg = AppConfig {
+            channel: "sewsnek".to_string(),
+            ..Default::default()
+        };
+        cfg.moderation.delay_secs = 0;
+        cfg.moderation.user_cooldown_secs = 0;
+        cfg.moderation.duplicate_window_secs = 0;
+        cfg.moderation.only_channel_points = true;
+        cfg.moderation.auto_manage_redemptions = true;
+        cfg.moderation.banned_words = vec!["запрет".to_string()];
+
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let synth = Arc::new(MockSynth {
+            calls: calls.clone(),
+        });
+        let sink = Arc::new(SlowMockSink {
+            hold_ms: 20,
+            cancelled_count: Arc::new(AtomicBool::new(false)),
+        });
+
+        let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
+        let (tw_tx, tw_rx) = mpsc::unbounded_channel();
+        let (ui_tx, mut ui_rx) = mpsc::unbounded_channel();
+
+        let handle = tokio::spawn(run_orchestrator(
+            cfg,
+            vec![],
+            synth,
+            sink,
+            cmd_rx,
+            tw_rx,
+            ui_tx,
+        ));
+
+        cmd_tx
+            .send(OrchestratorCommand::SetEventSubState {
+                active: true,
+                broadcaster_login: "sewsnek".into(),
+            })
+            .unwrap();
+        cmd_tx
+            .send(OrchestratorCommand::SetManageableRewards(HashSet::from([
+                "rew-managed".to_string(),
+            ])))
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        // 1. IRC duplicate with custom_reward_id must be ignored while EventSub is active
+        tw_tx
+            .send(TwitchEvent::Message(chat_msg(
+                "irc-dup",
+                "alice",
+                "дубль из irc",
+                Some("rew-managed"),
+            )))
+            .unwrap();
+
+        // 2. Valid EventSub redemption -> must speak & emit Fulfilled
+        cmd_tx
+            .send(OrchestratorCommand::RedemptionReceived(
+                ChannelPointRedemption {
+                    redemption_id: "red-ok".into(),
+                    broadcaster_id: "1".into(),
+                    broadcaster_login: "sewsnek".into(),
+                    user_id: "2".into(),
+                    user_login: "alice".into(),
+                    display_name: "Alice".into(),
+                    user_input: "привет стрим".into(),
+                    reward_id: "rew-managed".into(),
+                    reward_title: "Озвучка".into(),
+                    reward_cost: 500,
+                },
+            ))
+            .unwrap();
+
+        // 3. Banned EventSub redemption -> must NOT speak & must emit Canceled (refund)
+        cmd_tx
+            .send(OrchestratorCommand::RedemptionReceived(
+                ChannelPointRedemption {
+                    redemption_id: "red-ban".into(),
+                    broadcaster_id: "1".into(),
+                    broadcaster_login: "sewsnek".into(),
+                    user_id: "3".into(),
+                    user_login: "troll".into(),
+                    display_name: "Troll".into(),
+                    user_input: "это запрет слово".into(),
+                    reward_id: "rew-managed".into(),
+                    reward_title: "Озвучка".into(),
+                    reward_cost: 500,
+                },
+            ))
+            .unwrap();
+
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        drop(cmd_tx);
+        let _ = handle.await;
+
+        let spoken = calls.lock().unwrap().clone();
+        assert_eq!(spoken.len(), 1, "only the non-banned EventSub redemption should speak");
+        assert!(spoken[0].contains("привет стрим"));
+
+        let mut updates = Vec::new();
+        while let Ok(ev) = ui_rx.try_recv() {
+            if let OrchestratorEvent::UpdateRedemption {
+                redemption_id,
+                status,
+                ..
+            } = ev
+            {
+                updates.push((redemption_id, status));
+            }
+        }
+        assert!(updates.contains(&("red-ok".to_string(), RedemptionStatus::Fulfilled)));
+        assert!(updates.contains(&("red-ban".to_string(), RedemptionStatus::Canceled)));
     }
 }

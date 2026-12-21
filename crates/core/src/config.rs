@@ -140,6 +140,11 @@ pub struct ModerationConfig {
     pub only_reward_id: Option<String>,
     /// Optional human-readable label for the bound reward (e.g. "Озвучка 500 баллов").
     pub only_reward_label: Option<String>,
+    /// Auto-fulfill spoken redemptions and refund (`CANCELED`) filtered/cancelled ones
+    /// for rewards created by this application.
+    pub auto_manage_redemptions: bool,
+    /// Speech template for Channel Points rewards that do not require viewer text input.
+    pub reward_no_input_template: String,
     pub min_bits: u32,
     pub only_highlighted: bool,
     pub skip_first_msg: bool,
@@ -179,6 +184,8 @@ impl Default for ModerationConfig {
             only_channel_points: false,
             only_reward_id: None,
             only_reward_label: None,
+            auto_manage_redemptions: true,
+            reward_no_input_template: "{user} активировал награду {reward}".to_string(),
             min_bits: 0,
             only_highlighted: false,
             skip_first_msg: false,
@@ -255,6 +262,8 @@ pub struct AppConfig {
     pub close_to_tray: bool,
     /// Start hidden in the system tray when `close_to_tray` and `onboarding_done` are enabled.
     pub start_minimized_to_tray: bool,
+    /// Optional custom Twitch Public App Client ID override (defaults to built-in ChatSynth ID).
+    pub twitch_client_id: Option<String>,
     pub channel: String,
     pub engine: EngineKind,
     pub voice_mode: VoiceMode,
@@ -274,6 +283,12 @@ impl AppConfig {
         let dirs = Self::project_dirs()
             .context("Failed to determine platform config directory")?;
         Ok(dirs.config_dir().join("config.toml"))
+    }
+
+    pub fn default_auth_path() -> Result<PathBuf> {
+        let dirs = Self::project_dirs()
+            .context("Failed to determine platform config directory")?;
+        Ok(dirs.config_dir().join("twitch_auth.json"))
     }
 
     pub fn default_voices_dir() -> Result<PathBuf> {

@@ -6,4 +6,6 @@ pub mod moderation;
 pub mod queue;
 pub mod tts;
 pub mod twitch;
+pub mod twitch_eventsub;
+pub mod twitch_oauth;
 pub mod voice;

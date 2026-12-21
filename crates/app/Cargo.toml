@@ -8,6 +8,7 @@ license.workspace = true
 chatsynth-core = { path = "../core" }
 slint.workspace = true
 tokio.workspace = true
+reqwest.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 anyhow.workspace = true

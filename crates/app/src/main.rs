@@ -20,6 +20,13 @@ use chatsynth_core::tts::local::{
 };
 use chatsynth_core::tts::yandex::{YandexTtsClient, yandex_voice_label, yandex_voice_options};
 use chatsynth_core::twitch::run_twitch_loop;
+use chatsynth_core::twitch_eventsub::{EventSubEvent, run_eventsub_loop};
+use chatsynth_core::twitch_oauth::{
+    CreateRewardParams, CustomReward, TwitchAuthTokens, create_custom_reward,
+    delete_custom_reward, effective_client_id, ensure_valid_tokens, list_custom_rewards,
+    login_with_pkce, revoke_token, update_custom_reward_enabled, update_redemption_status,
+    validate_token,
+};
 use chatsynth_core::voice::{TextLang, VoiceOption};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
@@ -49,6 +56,12 @@ struct SharedState {
     cfg: AppConfig,
     voices_dir: PathBuf,
     catalog_cache: PathBuf,
+    auth_path: PathBuf,
+    auth_tokens: Option<TwitchAuthTokens>,
+    auth_tx: watch::Sender<Option<TwitchAuthTokens>>,
+    oauth_cancel_tx: Option<watch::Sender<bool>>,
+    rewards: Vec<CustomReward>,
+    http: reqwest::Client,
     local_models: Vec<LocalModelInfo>,
     local_voices: Vec<VoiceOption>,
     catalog: Vec<CatalogEntry>,
@@ -82,7 +95,23 @@ fn main() -> anyhow::Result<()> {
 
     let voices_dir = AppConfig::default_voices_dir()?;
     let catalog_cache = AppConfig::default_catalog_cache_path()?;
+    let auth_path = AppConfig::default_auth_path()?;
     let _ = std::fs::create_dir_all(&voices_dir);
+
+    let saved_auth = TwitchAuthTokens::load_from(&auth_path).unwrap_or_else(|e| {
+        warn!("Failed to load Twitch auth tokens: {e}");
+        None
+    });
+    if cfg.channel.is_empty()
+        && let Some(ref tok) = saved_auth
+    {
+        cfg.channel = tok.login.clone();
+    }
+
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .unwrap_or_default();
 
     let mut local_models = scan_local_models(&voices_dir);
     let local_engine = Arc::new(LocalTtsEngine::new(local_models.clone(), cfg.local.num_threads));
@@ -101,7 +130,9 @@ fn main() -> anyhow::Result<()> {
     let rt_handle = rt.handle().clone();
 
     let (channel_tx, channel_rx) = watch::channel(cfg.channel.clone());
+    let (auth_tx, auth_rx) = watch::channel(saved_auth.clone());
     let (twitch_tx, twitch_rx) = mpsc::unbounded_channel();
+    let (eventsub_tx, mut eventsub_rx) = mpsc::unbounded_channel::<EventSubEvent>();
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (ui_tx, mut ui_rx) = mpsc::unbounded_channel::<OrchestratorEvent>();
 
@@ -115,6 +146,7 @@ fn main() -> anyhow::Result<()> {
     let cfg_clone = cfg.clone();
     let lv_clone = local_voices.clone();
     rt_handle.spawn(run_twitch_loop(channel_rx, twitch_tx));
+    rt_handle.spawn(run_eventsub_loop(auth_path.clone(), auth_rx, eventsub_tx));
     rt_handle.spawn(run_orchestrator(
         cfg_clone,
         lv_clone,
@@ -143,6 +175,12 @@ fn main() -> anyhow::Result<()> {
         cfg,
         voices_dir,
         catalog_cache,
+        auth_path,
+        auth_tokens: saved_auth,
+        auth_tx,
+        oauth_cancel_tx: None,
+        rewards: Vec::new(),
+        http,
         local_models,
         local_voices,
         catalog: Vec::new(),
@@ -155,15 +193,93 @@ fn main() -> anyhow::Result<()> {
     }));
 
     // Initial UI & tray population
-    let start_hidden = {
+    let (start_hidden, has_saved_auth) = {
         let st = state.lock().unwrap();
         sync_all_to_ui(&ui, &st);
+        sync_auth_to_ui(&ui, &st);
         let status = register_hotkeys(&mut hotkeys.borrow_mut(), &st.cfg.hotkeys);
         ui.set_hotkeys_status(status.into());
         tray.set_tray_visible(st.cfg.close_to_tray);
         update_tray_tooltip(&tray, &ui);
-        st.cfg.close_to_tray && st.cfg.start_minimized_to_tray && st.cfg.onboarding_done
+        (
+            st.cfg.close_to_tray && st.cfg.start_minimized_to_tray && st.cfg.onboarding_done,
+            st.auth_tokens.is_some(),
+        )
     };
+
+    // Forward EventSub events to orchestrator & UI
+    {
+        let st_c = state.clone();
+        let uw = ui_weak.clone();
+        rt_handle.spawn(async move {
+            while let Some(ev) = eventsub_rx.recv().await {
+                match ev {
+                    EventSubEvent::Status { connected, detail } => {
+                        let broadcaster = {
+                            let st = st_c.lock().unwrap();
+                            let login = st
+                                .auth_tokens
+                                .as_ref()
+                                .map(|t| t.login.clone())
+                                .unwrap_or_default();
+                            let _ = st.cmd_tx.send(OrchestratorCommand::SetEventSubState {
+                                active: connected,
+                                broadcaster_login: login.clone(),
+                            });
+                            login
+                        };
+                        let _ = broadcaster;
+                        let uw_in = uw.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = uw_in.upgrade() {
+                                ui.set_eventsub_connected(connected);
+                                ui.set_eventsub_status(detail.into());
+                            }
+                        });
+                    }
+                    EventSubEvent::Redemption(r) => {
+                        let st = st_c.lock().unwrap();
+                        let _ = st.cmd_tx.send(OrchestratorCommand::RedemptionReceived(r));
+                    }
+                    EventSubEvent::TokensRefreshed(tok) => {
+                        let mut st = st_c.lock().unwrap();
+                        st.auth_tokens = Some(tok.clone());
+                        let _ = st.auth_tx.send(Some(tok));
+                    }
+                }
+            }
+        });
+    }
+
+    // Periodic hourly token validation (Twitch API requirement) + startup reward load
+    {
+        let st_c = state.clone();
+        let uw = ui_weak.clone();
+        if has_saved_auth {
+            spawn_load_rewards(&st_c, &uw);
+        }
+        rt_handle.spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(3600));
+            interval.tick().await; // skip immediate
+            loop {
+                interval.tick().await;
+                let maybe = {
+                    let st = st_c.lock().unwrap();
+                    st.auth_tokens
+                        .clone()
+                        .map(|t| (st.http.clone(), st.auth_path.clone(), t))
+                };
+                if let Some((http, auth_path, tok)) = maybe
+                    && validate_token(&http, &tok.access_token).await.is_err()
+                    && let Ok(fresh) = ensure_valid_tokens(&http, &auth_path, &tok, true).await
+                {
+                    let mut st = st_c.lock().unwrap();
+                    st.auth_tokens = Some(fresh.clone());
+                    let _ = st.auth_tx.send(Some(fresh));
+                }
+            }
+        });
+    }
 
     // Forward orchestrator events to Slint event loop
     let state_ev = state.clone();
@@ -950,6 +1066,305 @@ fn wire_callbacks(
     {
         let st_c = state.clone();
         let uw = ui.as_weak();
+        ui.on_twitch_login(move || {
+            let Some(ui) = uw.upgrade() else { return };
+            let (rt, http, client_id, auth_path, cancel_rx) = {
+                let mut st = st_c.lock().unwrap();
+                if st.oauth_cancel_tx.is_some() {
+                    return;
+                }
+                let (cancel_tx, cancel_rx) = watch::channel(false);
+                st.oauth_cancel_tx = Some(cancel_tx);
+                (
+                    st.rt_handle.clone(),
+                    st.http.clone(),
+                    effective_client_id(st.cfg.twitch_client_id.as_deref()),
+                    st.auth_path.clone(),
+                    cancel_rx,
+                )
+            };
+            ui.set_oauth_in_progress(true);
+            ui.set_banner_is_error(false);
+            ui.set_banner_text(
+                "Открыт браузер для входа в Twitch. Подтвердите доступ, чтобы подключить награды канала.".into(),
+            );
+
+            let st_in = st_c.clone();
+            let uw_in = uw.clone();
+            rt.spawn(async move {
+                let res = login_with_pkce(&http, &client_id, cancel_rx, |url| {
+                    open::that(url).map_err(|e| anyhow::anyhow!("Не удалось открыть браузер: {e}"))
+                })
+                .await;
+
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = uw_in.upgrade() else { return };
+                    ui.set_oauth_in_progress(false);
+                    match res {
+                        Ok(tokens) => {
+                            if let Err(e) = tokens.save_to(&auth_path) {
+                                warn!("Failed to save Twitch tokens: {e}");
+                            }
+                            let login = tokens.login.clone();
+                            {
+                                let mut st = st_in.lock().unwrap();
+                                st.oauth_cancel_tx = None;
+                                st.auth_tokens = Some(tokens.clone());
+                                st.cfg.channel = login.clone();
+                                let _ = st.channel_tx.send(login.clone());
+                                let _ = st.auth_tx.send(Some(tokens));
+                                save_and_push(&st);
+                                sync_auth_to_ui(&ui, &st);
+                                ui.set_channel_input(login.clone().into());
+                            }
+                            ui.set_banner_is_error(false);
+                            ui.set_banner_text(
+                                format!("Вход через Twitch выполнен (@{login}). Загружаю список наград...").into(),
+                            );
+                            spawn_load_rewards(&st_in, &uw_in);
+                        }
+                        Err(e) => {
+                            st_in.lock().unwrap().oauth_cancel_tx = None;
+                            ui.set_banner_is_error(true);
+                            ui.set_banner_text(format!("Twitch OAuth: {e}").into());
+                        }
+                    }
+                });
+            });
+        });
+    }
+    {
+        let st_c = state.clone();
+        let uw = ui.as_weak();
+        ui.on_twitch_login_cancel(move || {
+            let mut st = st_c.lock().unwrap();
+            if let Some(tx) = st.oauth_cancel_tx.take() {
+                let _ = tx.send(true);
+            }
+            if let Some(ui) = uw.upgrade() {
+                ui.set_oauth_in_progress(false);
+            }
+        });
+    }
+    {
+        let st_c = state.clone();
+        let uw = ui.as_weak();
+        ui.on_twitch_logout(move || {
+            let Some(ui) = uw.upgrade() else { return };
+            let (rt, http, old_tok, auth_path) = {
+                let mut st = st_c.lock().unwrap();
+                let old = st.auth_tokens.take();
+                st.rewards.clear();
+                let _ = st.auth_tx.send(None);
+                let _ = st
+                    .cmd_tx
+                    .send(OrchestratorCommand::SetManageableRewards(HashSet::new()));
+                let _ = st.cmd_tx.send(OrchestratorCommand::SetEventSubState {
+                    active: false,
+                    broadcaster_login: String::new(),
+                });
+                sync_auth_to_ui(&ui, &st);
+                sync_rewards_to_ui(&ui, &st);
+                (st.rt_handle.clone(), st.http.clone(), old, st.auth_path.clone())
+            };
+            TwitchAuthTokens::delete_file(&auth_path);
+            if let Some(tok) = old_tok {
+                rt.spawn(async move {
+                    revoke_token(&http, &tok).await;
+                });
+            }
+            ui.set_eventsub_connected(false);
+            ui.set_eventsub_status("".into());
+            ui.set_rewards_error("".into());
+            ui.set_banner_is_error(false);
+            ui.set_banner_text("Выход из аккаунта Twitch выполнен.".into());
+        });
+    }
+    {
+        let st_c = state.clone();
+        let uw = ui.as_weak();
+        ui.on_refresh_rewards(move || {
+            spawn_load_rewards(&st_c, &uw);
+        });
+    }
+    {
+        let st_c = state.clone();
+        let uw = ui.as_weak();
+        ui.on_select_reward(move |reward_id, title| {
+            let Some(ui) = uw.upgrade() else { return };
+            let rid = reward_id.trim().to_string();
+            let lbl = title.trim().to_string();
+            let mut st = st_c.lock().unwrap();
+            st.cfg.moderation.only_channel_points = true;
+            if rid.is_empty() {
+                st.cfg.moderation.only_reward_id = None;
+                st.cfg.moderation.only_reward_label = None;
+            } else {
+                st.cfg.moderation.only_reward_id = Some(rid.clone());
+                st.cfg.moderation.only_reward_label = if lbl.is_empty() { None } else { Some(lbl.clone()) };
+            }
+            save_and_push(&st);
+            ui.set_only_channel_points(true);
+            ui.set_only_reward_id(rid.into());
+            ui.set_only_reward_label(lbl.into());
+        });
+    }
+    {
+        let st_c = state.clone();
+        let uw = ui.as_weak();
+        ui.on_create_reward(move |title, cost_str, prompt, require_input| {
+            let Some(ui) = uw.upgrade() else { return };
+            let cost: u64 = match cost_str.trim().parse::<u64>() {
+                Ok(v) if v > 0 => v,
+                _ => {
+                    ui.set_banner_is_error(true);
+                    ui.set_banner_text("Укажите корректную цену награды в баллах (число больше 0).".into());
+                    return;
+                }
+            };
+            let params = CreateRewardParams {
+                title: title.to_string(),
+                cost,
+                prompt: prompt.to_string(),
+                is_user_input_required: require_input,
+                should_redemptions_skip_request_queue: false,
+            };
+            let (rt, http, auth_path, maybe_tok) = {
+                let st = st_c.lock().unwrap();
+                (st.rt_handle.clone(), st.http.clone(), st.auth_path.clone(), st.auth_tokens.clone())
+            };
+            let Some(tokens) = maybe_tok else {
+                ui.set_banner_is_error(true);
+                ui.set_banner_text("Сначала войдите в аккаунт Twitch.".into());
+                return;
+            };
+            ui.set_rewards_loading(true);
+            let st_in = st_c.clone();
+            let uw_in = uw.clone();
+            rt.spawn(async move {
+                let res = create_custom_reward(&http, &auth_path, &tokens, &params).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = uw_in.upgrade() else { return };
+                    ui.set_rewards_loading(false);
+                    match res {
+                        Ok((created, fresh_tok)) => {
+                            let label = format!("{} ({} PTS)", created.title, created.cost);
+                            {
+                                let mut st = st_in.lock().unwrap();
+                                st.auth_tokens = Some(fresh_tok.clone());
+                                let _ = st.auth_tx.send(Some(fresh_tok));
+                                st.rewards.insert(0, created.clone());
+                                st.cfg.moderation.only_channel_points = true;
+                                st.cfg.moderation.only_reward_id = Some(created.id.clone());
+                                st.cfg.moderation.only_reward_label = Some(label.clone());
+                                save_and_push(&st);
+                                sync_rewards_to_ui(&ui, &st);
+                            }
+                            ui.set_only_channel_points(true);
+                            ui.set_only_reward_id(created.id.into());
+                            ui.set_only_reward_label(label.clone().into());
+                            ui.set_rewards_error("".into());
+                            ui.set_banner_is_error(false);
+                            ui.set_banner_text(
+                                format!("Награда «{label}» создана в Twitch и выбрана для озвучки (с авто-возвратом баллов).").into(),
+                            );
+                        }
+                        Err(e) => {
+                            ui.set_rewards_error(e.to_string().into());
+                            ui.set_banner_is_error(true);
+                            ui.set_banner_text(format!("{e}").into());
+                        }
+                    }
+                });
+            });
+        });
+    }
+    {
+        let st_c = state.clone();
+        let uw = ui.as_weak();
+        ui.on_toggle_reward_enabled(move |reward_id, is_enabled| {
+            let Some(ui) = uw.upgrade() else { return };
+            let (rt, http, auth_path, maybe_tok) = {
+                let st = st_c.lock().unwrap();
+                (st.rt_handle.clone(), st.http.clone(), st.auth_path.clone(), st.auth_tokens.clone())
+            };
+            let Some(tokens) = maybe_tok else { return };
+            let rid = reward_id.to_string();
+            ui.set_rewards_loading(true);
+            let st_in = st_c.clone();
+            let uw_in = uw.clone();
+            rt.spawn(async move {
+                let res = update_custom_reward_enabled(&http, &auth_path, &tokens, &rid, is_enabled).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = uw_in.upgrade() else { return };
+                    ui.set_rewards_loading(false);
+                    match res {
+                        Ok(fresh_tok) => {
+                            let mut st = st_in.lock().unwrap();
+                            st.auth_tokens = Some(fresh_tok.clone());
+                            let _ = st.auth_tx.send(Some(fresh_tok));
+                            if let Some(r) = st.rewards.iter_mut().find(|r| r.id == rid) {
+                                r.is_enabled = is_enabled;
+                            }
+                            sync_rewards_to_ui(&ui, &st);
+                        }
+                        Err(e) => {
+                            ui.set_banner_is_error(true);
+                            ui.set_banner_text(format!("{e}").into());
+                        }
+                    }
+                });
+            });
+        });
+    }
+    {
+        let st_c = state.clone();
+        let uw = ui.as_weak();
+        ui.on_delete_reward(move |reward_id| {
+            let Some(ui) = uw.upgrade() else { return };
+            let (rt, http, auth_path, maybe_tok) = {
+                let st = st_c.lock().unwrap();
+                (st.rt_handle.clone(), st.http.clone(), st.auth_path.clone(), st.auth_tokens.clone())
+            };
+            let Some(tokens) = maybe_tok else { return };
+            let rid = reward_id.to_string();
+            ui.set_rewards_loading(true);
+            let st_in = st_c.clone();
+            let uw_in = uw.clone();
+            rt.spawn(async move {
+                let res = delete_custom_reward(&http, &auth_path, &tokens, &rid).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = uw_in.upgrade() else { return };
+                    ui.set_rewards_loading(false);
+                    match res {
+                        Ok(fresh_tok) => {
+                            let mut st = st_in.lock().unwrap();
+                            st.auth_tokens = Some(fresh_tok.clone());
+                            let _ = st.auth_tx.send(Some(fresh_tok));
+                            st.rewards.retain(|r| r.id != rid);
+                            if st.cfg.moderation.only_reward_id.as_deref() == Some(rid.as_str()) {
+                                st.cfg.moderation.only_reward_id = None;
+                                st.cfg.moderation.only_reward_label = None;
+                                ui.set_only_reward_id("".into());
+                                ui.set_only_reward_label("".into());
+                                save_and_push(&st);
+                            }
+                            sync_rewards_to_ui(&ui, &st);
+                            ui.set_banner_is_error(false);
+                            ui.set_banner_text("Награда удалена с канала Twitch.".into());
+                        }
+                        Err(e) => {
+                            ui.set_banner_is_error(true);
+                            ui.set_banner_text(format!("{e}").into());
+                        }
+                    }
+                });
+            });
+        });
+    }
+    {
+        let st_c = state.clone();
+        let uw = ui.as_weak();
         ui.on_add_banned_word(move |w| {
             let Some(ui) = uw.upgrade() else { return };
             let mut st = st_c.lock().unwrap();
@@ -1282,6 +1697,40 @@ fn handle_orchestrator_event(
                 format!("Поймана награда от {user} («{preview}»). ID: {reward_id} — режим «Только баллы» активирован.").into(),
             );
         }
+        OrchestratorEvent::UpdateRedemption {
+            reward_id,
+            redemption_id,
+            status,
+        } => {
+            let maybe = {
+                let st = state.lock().unwrap();
+                st.auth_tokens
+                    .clone()
+                    .map(|t| (st.rt_handle.clone(), st.http.clone(), st.auth_path.clone(), t))
+            };
+            if let Some((rt, http, auth_path, tokens)) = maybe {
+                let st_c = state.clone();
+                rt.spawn(async move {
+                    match update_redemption_status(
+                        &http,
+                        &auth_path,
+                        &tokens,
+                        &reward_id,
+                        &redemption_id,
+                        status,
+                    )
+                    .await
+                    {
+                        Ok(fresh) => {
+                            let mut st = st_c.lock().unwrap();
+                            st.auth_tokens = Some(fresh.clone());
+                            let _ = st.auth_tx.send(Some(fresh));
+                        }
+                        Err(e) => warn!("Failed to update redemption {redemption_id}: {e}"),
+                    }
+                });
+            }
+        }
         OrchestratorEvent::Notice(msg) => {
             ui.set_banner_is_error(false);
             ui.set_banner_text(msg.into());
@@ -1351,6 +1800,8 @@ fn sync_all_to_ui(ui: &AppWindow, st: &SharedState) {
             .unwrap_or_default()
             .into(),
     );
+    ui.set_auto_manage_redemptions(st.cfg.moderation.auto_manage_redemptions);
+    ui.set_reward_no_input_template(st.cfg.moderation.reward_no_input_template.clone().into());
     ui.set_access_level_idx(match st.cfg.moderation.access_level {
         AccessLevel::Everyone => 0,
         AccessLevel::Subscribers => 1,
@@ -1589,6 +2040,8 @@ fn pull_safety_from_ui(ui: &AppWindow, m: &mut chatsynth_core::config::Moderatio
     m.only_reward_id = if rid.is_empty() { None } else { Some(rid) };
     let rlbl = ui.get_only_reward_label().trim().to_string();
     m.only_reward_label = if rlbl.is_empty() { None } else { Some(rlbl) };
+    m.auto_manage_redemptions = ui.get_auto_manage_redemptions();
+    m.reward_no_input_template = ui.get_reward_no_input_template().to_string();
     m.access_level = match ui.get_access_level_idx() {
         1 => AccessLevel::Subscribers,
         2 => AccessLevel::Vips,
@@ -1631,4 +2084,93 @@ fn idx_to_voice_mode(idx: i32) -> VoiceMode {
         2 => VoiceMode::Random,
         _ => VoiceMode::Hash,
     }
+}
+
+fn sync_auth_to_ui(ui: &AppWindow, st: &SharedState) {
+    match &st.auth_tokens {
+        Some(tok) => {
+            ui.set_oauth_logged_in(true);
+            ui.set_oauth_user_login(tok.login.clone().into());
+        }
+        None => {
+            ui.set_oauth_logged_in(false);
+            ui.set_oauth_user_login("".into());
+        }
+    }
+}
+
+fn sync_rewards_to_ui(ui: &AppWindow, st: &SharedState) {
+    let rows: Vec<RewardRow> = st
+        .rewards
+        .iter()
+        .map(|r| RewardRow {
+            id: r.id.clone().into(),
+            title: r.title.clone().into(),
+            cost: r.cost.min(i32::MAX as u64) as i32,
+            prompt: r.prompt.clone().into(),
+            is_enabled: r.is_enabled,
+            is_user_input_required: r.is_user_input_required,
+            is_manageable: r.is_manageable,
+        })
+        .collect();
+    ui.set_twitch_rewards(ModelRc::from(Rc::new(VecModel::from(rows))));
+
+    let manageable: HashSet<String> = st
+        .rewards
+        .iter()
+        .filter(|r| r.is_manageable)
+        .map(|r| r.id.clone())
+        .collect();
+    let _ = st
+        .cmd_tx
+        .send(OrchestratorCommand::SetManageableRewards(manageable));
+}
+
+fn spawn_load_rewards(state: &Arc<Mutex<SharedState>>, ui_weak: &slint::Weak<AppWindow>) {
+    let (rt, http, auth_path, maybe_tok) = {
+        let st = state.lock().unwrap();
+        (
+            st.rt_handle.clone(),
+            st.http.clone(),
+            st.auth_path.clone(),
+            st.auth_tokens.clone(),
+        )
+    };
+    let Some(tokens) = maybe_tok else {
+        return;
+    };
+    if let Some(ui) = ui_weak.upgrade() {
+        ui.set_rewards_loading(true);
+        ui.set_rewards_error("".into());
+    }
+    let st_in = state.clone();
+    let uw_in = ui_weak.clone();
+    rt.spawn(async move {
+        let res = list_custom_rewards(&http, &auth_path, &tokens).await;
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = uw_in.upgrade() else { return };
+            ui.set_rewards_loading(false);
+            match res {
+                Ok((rewards, fresh_tok)) => {
+                    let mut st = st_in.lock().unwrap();
+                    st.auth_tokens = Some(fresh_tok.clone());
+                    let _ = st.auth_tx.send(Some(fresh_tok));
+                    st.rewards = rewards;
+                    // Refresh bound reward label if bound reward exists in channel list
+                    if let Some(bound_id) = st.cfg.moderation.only_reward_id.clone()
+                        && let Some(found) = st.rewards.iter().find(|r| r.id == bound_id)
+                    {
+                        let lbl = format!("{} ({} PTS)", found.title, found.cost);
+                        st.cfg.moderation.only_reward_label = Some(lbl.clone());
+                        ui.set_only_reward_label(lbl.into());
+                    }
+                    sync_rewards_to_ui(&ui, &st);
+                    ui.set_rewards_error("".into());
+                }
+                Err(e) => {
+                    ui.set_rewards_error(e.to_string().into());
+                }
+            }
+        });
+    });
 }

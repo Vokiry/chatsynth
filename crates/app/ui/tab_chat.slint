@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, SwissFrame, MatrixCell, CellBar, PageHeader, KeycapButton, SegStrip, SegItem, StyledInput, Tag, AlertBox, ToggleSwitch, OledWell, StatusDiode } from "theme.slint";
-import { FeedEntry } from "types.slint";
+import { FeedEntry, RewardRow } from "types.slint";
 
 export component TabChat inherits VerticalLayout {
     in-out property <string> channel_input;
@@ -16,6 +16,26 @@ export component TabChat inherits VerticalLayout {
     in-out property <bool> points_guide_toggled: false;
     property <bool> guide_visible: root.only_reward_id == "" ? !root.points_guide_toggled : root.points_guide_toggled;
 
+    // Twitch OAuth + Helix Rewards + EventSub state
+    in property <bool> oauth_logged_in;
+    in property <bool> oauth_in_progress;
+    in property <string> oauth_user_login;
+    in property <bool> eventsub_connected;
+    in property <string> eventsub_status;
+    in property <[RewardRow]> twitch_rewards;
+    in property <bool> rewards_loading;
+    in property <string> rewards_error;
+    in-out property <bool> auto_manage_redemptions: true;
+
+    // Inline "Create Reward" form state
+    in-out property <bool> create_form_open: false;
+    in-out property <bool> rewards_list_toggled: false;
+    property <bool> rewards_list_visible: root.only_reward_id == "" ? !root.rewards_list_toggled : root.rewards_list_toggled;
+    in-out property <string> new_reward_title: "Озвучка сообщения";
+    in-out property <string> new_reward_cost: "500";
+    in-out property <string> new_reward_prompt: "Напиши текст — бот озвучит его на стриме";
+    in-out property <bool> new_reward_require_input: true;
+
     in property <bool> is_speaking;
     in property <string> now_user;
     in property <string> now_text;
@@ -29,6 +49,14 @@ export component TabChat inherits VerticalLayout {
     callback bind_reward(string, string);
     callback open_twitch_rewards();
     callback safety_changed();
+    callback twitch_login();
+    callback twitch_login_cancel();
+    callback twitch_logout();
+    callback refresh_rewards();
+    callback select_reward(string, string);
+    callback create_reward(string, string, string, bool);
+    callback toggle_reward_enabled(string, bool);
+    callback delete_reward(string);
     callback toggle_pause();
     callback skip_current();
     callback clear_queue();
@@ -50,9 +78,9 @@ export component TabChat inherits VerticalLayout {
 
     // Main Control Matrix (Unified SwissFrame with shared 1px seams + corner crosshairs)
     SwissFrame {
-        accent_crosshairs: root.is_speaking || root.capturing_reward;
+        accent_crosshairs: root.is_speaking || root.capturing_reward || root.oauth_in_progress;
 
-        // Row 1: Channel connection + Source Mode Strip
+        // Row 1: Channel connection + Twitch OAuth + Source Mode Strip
         MatrixCell {
             HorizontalLayout {
                 padding: 14px;
@@ -62,7 +90,7 @@ export component TabChat inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 8px;
                     StyledInput {
-                        width: 240px;
+                        width: 210px;
                         text <=> root.channel_input;
                         mono: true;
                         placeholder: "канал twitch (напр. sewsnek)";
@@ -72,6 +100,33 @@ export component TabChat inherits VerticalLayout {
                         text: root.connected ? "ОБНОВИТЬ" : "ПОДКЛЮЧИТЬ";
                         primary: true;
                         clicked => { root.apply_channel(root.channel_input); }
+                    }
+
+                    if !root.oauth_logged_in && !root.oauth_in_progress: KeycapButton {
+                        text: "ВОЙТИ В TWITCH";
+                        soul: true;
+                        clicked => { root.twitch_login(); }
+                    }
+                    if root.oauth_in_progress: KeycapButton {
+                        text: "ОТМЕНА ВХОДА...";
+                        danger: true;
+                        clicked => { root.twitch_login_cancel(); }
+                    }
+                    if root.oauth_logged_in: HorizontalLayout {
+                        spacing: 6px;
+                        Tag {
+                            text: "@" + root.oauth_user_login + (root.eventsub_connected ? " · LIVE" : "");
+                            variant: root.eventsub_connected ? 4 : 2;
+                            show_lamp: true;
+                            y: 6px;
+                        }
+                        KeycapButton {
+                            text: "ВЫЙТИ";
+                            small: true;
+                            ghost: true;
+                            y: 4px;
+                            clicked => { root.twitch_logout(); }
+                        }
                     }
                 }
 
@@ -97,7 +152,7 @@ export component TabChat inherits VerticalLayout {
             }
         }
 
-        // Row 2 (Contextual): Channel Points Reward Binding & Guide — shown immediately in Points mode!
+        // Row 2 (Contextual): Channel Points Rewards Panel (OAuth Helix + EventSub OR Anonymous fallback)
         if root.only_channel_points: MatrixCell {
             cell_bg: Theme.surface_panel;
 
@@ -105,108 +160,378 @@ export component TabChat inherits VerticalLayout {
                 padding: 14px;
                 spacing: 10px;
 
-                HorizontalLayout {
+                // 2A: Authenticated Twitch OAuth Experience
+                if root.oauth_logged_in: VerticalLayout {
                     spacing: 10px;
-                    alignment: space-between;
 
                     HorizontalLayout {
                         spacing: 10px;
-                        horizontal-stretch: 1;
-                        Tag {
-                            text: root.capturing_reward ? "ОЖИДАНИЕ НАГРАДЫ..."
-                                : (root.only_reward_id != "" ? "НАГРАДА ПРИВЯЗАНА" : "ЛЮБЫЕ НАГРАДЫ");
-                            variant: root.capturing_reward ? 2 : (root.only_reward_id != "" ? 4 : 5);
-                            show_lamp: true;
-                            y: 2px;
-                        }
-                        Text {
-                            horizontal-stretch: 1;
-                            text: root.capturing_reward
-                                ? "Активируйте награду с текстом в чате Twitch — ID сохранится сам"
-                                : (root.only_reward_id != ""
-                                    ? (root.only_reward_label != "" ? root.only_reward_label : ("ID: " + root.only_reward_id))
-                                    : "Привяжите конкретную награду, чтобы не читались лишние");
-                            font-family: Theme.font_sans;
-                            color: Theme.text_secondary;
-                            font-size: Theme.size_sm;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        KeycapButton {
-                            text: root.capturing_reward ? "ОТМЕНА" : (root.only_reward_id != "" ? "СМЕНИТЬ" : "ПОЙМАТЬ НАГРАДУ");
-                            soul: !root.capturing_reward;
-                            danger: root.capturing_reward;
-                            small: true;
-                            clicked => { root.toggle_capture_reward(); }
-                        }
-                        if root.only_reward_id != "": KeycapButton {
-                            text: "СБРОС";
-                            small: true;
-                            ghost: true;
-                            clicked => {
-                                root.only_reward_id = "";
-                                root.only_reward_label = "";
-                                root.clear_reward_id();
-                            }
-                        }
-                        KeycapButton {
-                            text: root.guide_visible ? "СКРЫТЬ ГАЙД" : "КАК НАСТРОИТЬ?";
-                            small: true;
-                            ghost: true;
-                            clicked => { root.points_guide_toggled = !root.points_guide_toggled; }
-                        }
-                    }
-                }
-
-                // Step-by-step guide: open by default if no reward bound yet (or toggled manually)
-                if root.guide_visible: OledWell {
-                    VerticalLayout {
-                        padding: 10px;
-                        spacing: 5px;
+                        alignment: space-between;
 
                         HorizontalLayout {
-                            alignment: space-between;
+                            spacing: 10px;
+                            horizontal-stretch: 1;
+                            Tag {
+                                text: root.only_reward_id != "" ? "НАГРАДА ВЫБРАНА" : "ВСЕ НАГРАДЫ КАНАЛА";
+                                variant: root.only_reward_id != "" ? 4 : 2;
+                                show_lamp: true;
+                                y: 2px;
+                            }
                             Text {
-                                text: "[ КАК РАБОТАЕТ TTS ЗА БАЛЛЫ КАНАЛА ]";
+                                horizontal-stretch: 1;
+                                text: root.only_reward_id != ""
+                                    ? (root.only_reward_label != "" ? root.only_reward_label : ("ID: " + root.only_reward_id))
+                                    : (root.eventsub_status != "" ? root.eventsub_status : "Выберите награду из списка или создайте новую прямо здесь");
+                                font-family: Theme.font_sans;
+                                color: Theme.text_secondary;
+                                font-size: Theme.size_sm;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            KeycapButton {
+                                text: root.create_form_open ? "ЗАКРЫТЬ ФОРМУ" : "+ СОЗДАТЬ НАГРАДУ";
+                                soul: !root.create_form_open;
+                                ghost: root.create_form_open;
+                                small: true;
+                                clicked => { root.create_form_open = !root.create_form_open; }
+                            }
+                            KeycapButton {
+                                text: root.rewards_loading ? "..." : "ОБНОВИТЬ";
+                                small: true;
+                                enabled: !root.rewards_loading;
+                                clicked => { root.refresh_rewards(); }
+                            }
+                            KeycapButton {
+                                text: root.rewards_list_visible ? "СКРЫТЬ СПИСОК" : ("СПИСОК (" + root.twitch_rewards.length + ")");
+                                small: true;
+                                ghost: true;
+                                clicked => { root.rewards_list_toggled = !root.rewards_list_toggled; }
+                            }
+                        }
+                    }
+
+                    if root.rewards_error != "": AlertBox {
+                        variant: 5;
+                        HorizontalLayout {
+                            padding: 10px;
+                            Text {
+                                text: root.rewards_error;
+                                font-family: Theme.font_sans;
+                                color: Theme.warning;
+                                font-size: Theme.size_sm;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    // Inline Create Reward Form
+                    if root.create_form_open: OledWell {
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+
+                            Text {
+                                text: "[ СОЗДАТЬ УПРАВЛЯЕМУЮ НАГРАДУ TWITCH ]";
                                 font-family: Theme.font_mono;
                                 color: Theme.soul;
                                 font-size: Theme.size_xs;
                                 font-weight: 700;
                                 letter-spacing: 0.6px;
-                                vertical-alignment: center;
                             }
-                            KeycapButton {
-                                text: "ПАНЕЛЬ НАГРАД TWITCH ↗";
-                                small: true;
-                                clicked => { root.open_twitch_rewards(); }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 2;
+                                    spacing: 4px;
+                                    Text { text: "НАЗВАНИЕ НАГРАДЫ"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: Theme.size_xs; }
+                                    StyledInput {
+                                        text <=> root.new_reward_title;
+                                        placeholder: "Озвучка сообщения";
+                                    }
+                                }
+                                VerticalLayout {
+                                    width: 110px;
+                                    spacing: 4px;
+                                    Text { text: "ЦЕНА (БАЛЛЫ)"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: Theme.size_xs; }
+                                    StyledInput {
+                                        mono: true;
+                                        text <=> root.new_reward_cost;
+                                        placeholder: "500";
+                                    }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 2;
+                                    spacing: 4px;
+                                    Text { text: "ПОДСКАЗКА ДЛЯ ЗРИТЕЛЯ"; font-family: Theme.font_mono; color: Theme.text_dim; font-size: Theme.size_xs; }
+                                    StyledInput {
+                                        text <=> root.new_reward_prompt;
+                                        placeholder: "Напиши текст — бот озвучит его";
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                spacing: 12px;
+                                ToggleSwitch {
+                                    checked <=> root.new_reward_require_input;
+                                    label: "Требовать ввод текста от зрителя";
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    KeycapButton {
+                                        text: "СОЗДАТЬ И ВЫБРАТЬ";
+                                        primary: true;
+                                        small: true;
+                                        clicked => {
+                                            root.create_reward(
+                                                root.new_reward_title,
+                                                root.new_reward_cost,
+                                                root.new_reward_prompt,
+                                                root.new_reward_require_input
+                                            );
+                                            root.create_form_open = false;
+                                        }
+                                    }
+                                    KeycapButton {
+                                        text: "ОТМЕНА";
+                                        ghost: true;
+                                        small: true;
+                                        clicked => { root.create_form_open = false; }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Награда создаётся от имени ChatSynth — для неё автоматически работает возврат баллов при бан-ворде или удалении сообщения модератором.";
+                                font-family: Theme.font_sans;
+                                color: Theme.text_dim;
+                                font-size: Theme.size_sm;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    // Channel Rewards Picker List
+                    if root.rewards_list_visible && !root.create_form_open: OledWell {
+                        height: Math.min(168px, (root.twitch_rewards.length + 1) * 38px + 4px);
+                        ScrollView {
+                            width: 100%;
+                            height: 100%;
+                            VerticalLayout {
+                                spacing: 1px;
+                                // Row 0: All channel rewards
+                                Rectangle {
+                                    height: 36px;
+                                    background: root.only_reward_id == "" ? Theme.soul.with-alpha(0.11) : Theme.surface_panel;
+                                    Rectangle {
+                                        x: 0px; y: 0px; width: 3px; height: parent.height;
+                                        background: root.only_reward_id == "" ? Theme.soul : transparent;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.select_reward("", ""); }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 10px;
+                                        alignment: space-between;
+                                        Text {
+                                            text: "Все награды канала (озвучивать любую активацию)";
+                                            font-family: Theme.font_sans;
+                                            color: Theme.text_primary;
+                                            font-size: Theme.size_sm;
+                                            font-weight: root.only_reward_id == "" ? 700 : 400;
+                                            vertical-alignment: center;
+                                        }
+                                        if root.only_reward_id == "": Tag { text: "АКТИВНО"; variant: 2; y: 6px; }
+                                    }
+                                }
+
+                                for r in root.twitch_rewards: Rectangle {
+                                    height: 37px;
+                                    background: root.only_reward_id == r.id ? Theme.soul.with-alpha(0.12) : Theme.surface_panel;
+                                    opacity: r.is_enabled ? 1.0 : 0.62;
+
+                                    Rectangle {
+                                        x: 0px; y: 0px; width: 3px; height: parent.height;
+                                        background: root.only_reward_id == r.id ? Theme.soul : transparent;
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.select_reward(r.id, r.title); }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 8px;
+                                        spacing: 8px;
+                                        alignment: space-between;
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: start;
+                                            Text {
+                                                text: r.title;
+                                                font-family: Theme.font_sans;
+                                                color: Theme.text_primary;
+                                                font-size: Theme.size_sm;
+                                                font-weight: root.only_reward_id == r.id ? 700 : 500;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: r.cost + " PTS";
+                                                font-family: Theme.font_mono;
+                                                color: Theme.text_dim;
+                                                font-size: Theme.size_xs;
+                                                vertical-alignment: center;
+                                            }
+                                            if r.is_user_input_required: Tag { text: "ТЕКСТ"; variant: 0; y: 6px; }
+                                            if r.is_manageable: Tag { text: "АВТО-ВОЗВРАТ"; variant: 1; y: 6px; }
+                                            if !r.is_enabled: Tag { text: "ВЫКЛ"; variant: 5; y: 6px; }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 4px;
+                                            alignment: center;
+                                            if root.only_reward_id == r.id: Tag { text: "ВЫБРАНА"; variant: 2; y: 6px; }
+                                            if r.is_manageable: KeycapButton {
+                                                text: r.is_enabled ? "ВЫКЛ" : "ВКЛ";
+                                                small: true;
+                                                ghost: true;
+                                                y: 4px;
+                                                clicked => { root.toggle_reward_enabled(r.id, !r.is_enabled); }
+                                            }
+                                            if r.is_manageable: KeycapButton {
+                                                text: "×";
+                                                small: true;
+                                                danger: true;
+                                                width: 28px;
+                                                y: 4px;
+                                                clicked => { root.delete_reward(r.id); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2B: Anonymous fallback (when not logged in via Twitch OAuth)
+                if !root.oauth_logged_in: VerticalLayout {
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            horizontal-stretch: 1;
+                            Tag {
+                                text: root.capturing_reward ? "ОЖИДАНИЕ НАГРАДЫ..."
+                                    : (root.only_reward_id != "" ? "НАГРАДА ПРИВЯЗАНА" : "АНОНИМНЫЙ РЕЖИМ");
+                                variant: root.capturing_reward ? 2 : (root.only_reward_id != "" ? 4 : 5);
+                                show_lamp: true;
+                                y: 2px;
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: root.capturing_reward
+                                    ? "Активируйте награду с текстом в чате Twitch — ID сохранится сам"
+                                    : (root.only_reward_id != ""
+                                        ? (root.only_reward_label != "" ? root.only_reward_label : ("ID: " + root.only_reward_id))
+                                        : "Войдите в Twitch, чтобы видеть список наград и создавать их прямо здесь");
+                                font-family: Theme.font_sans;
+                                color: Theme.text_secondary;
+                                font-size: Theme.size_sm;
+                                vertical-alignment: center;
+                                overflow: elide;
                             }
                         }
 
-                        Text {
-                            text: "1. В панели автора Twitch → «Награды зрителей → Баллы канала» создайте награду (напр. «Озвучка чата»).";
-                            font-family: Theme.font_sans;
-                            color: Theme.text_secondary;
-                            font-size: Theme.size_sm;
-                            wrap: word-wrap;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            KeycapButton {
+                                text: root.capturing_reward ? "ОТМЕНА" : "ПОЙМАТЬ В ЧАТЕ";
+                                ghost: !root.capturing_reward;
+                                danger: root.capturing_reward;
+                                small: true;
+                                clicked => { root.toggle_capture_reward(); }
+                            }
+                            if root.only_reward_id != "": KeycapButton {
+                                text: "СБРОС";
+                                small: true;
+                                ghost: true;
+                                clicked => {
+                                    root.only_reward_id = "";
+                                    root.only_reward_label = "";
+                                    root.clear_reward_id();
+                                }
+                            }
+                            KeycapButton {
+                                text: root.guide_visible ? "СКРЫТЬ ГАЙД" : "КАК НАСТРОИТЬ?";
+                                small: true;
+                                ghost: true;
+                                clicked => { root.points_guide_toggled = !root.points_guide_toggled; }
+                            }
                         }
-                        Text {
-                            text: "2. Обязательно включите опцию «Требовать от зрителя ввод текста» — без неё Twitch не отправляет награду в чат.";
-                            font-family: Theme.font_sans;
-                            color: Theme.text_primary;
-                            font-size: Theme.size_sm;
-                            font-weight: 600;
-                            wrap: word-wrap;
-                        }
-                        Text {
-                            text: "3. Нажмите «ПОЙМАТЬ НАГРАДУ» выше и активируйте её в своём чате с любым текстом (либо нажмите «ПРИВЯЗАТЬ» на сообщении с тегом БАЛЛЫ в ленте ниже).";
-                            font-family: Theme.font_sans;
-                            color: Theme.text_secondary;
-                            font-size: Theme.size_sm;
-                            wrap: word-wrap;
+                    }
+
+                    if root.guide_visible: OledWell {
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 5px;
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text {
+                                    text: "[ НАСТРОЙКА TTS ЗА БАЛЛЫ КАНАЛА ]";
+                                    font-family: Theme.font_mono;
+                                    color: Theme.soul;
+                                    font-size: Theme.size_xs;
+                                    font-weight: 700;
+                                    letter-spacing: 0.6px;
+                                    vertical-alignment: center;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    KeycapButton {
+                                        text: "ВОЙТИ В TWITCH (РЕКОМЕНДУЕТСЯ)";
+                                        soul: true;
+                                        small: true;
+                                        clicked => { root.twitch_login(); }
+                                    }
+                                    KeycapButton {
+                                        text: "ПАНЕЛЬ TWITCH ↗";
+                                        small: true;
+                                        ghost: true;
+                                        clicked => { root.open_twitch_rewards(); }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "• Через Twitch OAuth: список всех наград канала, создание награды TTS в 1 клик, награды без текста и авто-возврат баллов при фильтрации.";
+                                font-family: Theme.font_sans;
+                                color: Theme.text_primary;
+                                font-size: Theme.size_sm;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: "• Без входа (анонимно): создайте награду в панели Twitch с опцией «Требовать ввод текста» и нажмите «ПОЙМАТЬ В ЧАТЕ».";
+                                font-family: Theme.font_sans;
+                                color: Theme.text_muted;
+                                font-size: Theme.size_sm;
+                                wrap: word-wrap;
+                            }
                         }
                     }
                 }
@@ -268,8 +593,8 @@ export component TabChat inherits VerticalLayout {
                         if !root.is_speaking: Text {
                             text: root.only_channel_points
                                 ? (root.only_reward_id != ""
-                                    ? "Режим «Только баллы канала»: ожидание активаций привязанной награды..."
-                                    : "Режим «Только баллы канала»: ожидание любых наград с вводом текста...")
+                                    ? "Режим «Только баллы канала»: ожидание активаций выбранной награды..."
+                                    : "Режим «Только баллы канала»: ожидание активаций наград канала...")
                                 : "Ожидание сообщений из чата Twitch (учитывается задержка модерации).";
                             font-family: Theme.font_sans;
                             color: Theme.text_muted;
@@ -349,7 +674,6 @@ export component TabChat inherits VerticalLayout {
                                     : (item.status_kind == 3 ? Theme.surface_oled : Theme.surface_panel);
                                 opacity: item.status_kind == 3 || item.status_kind == 4 ? 0.62 : 1.0;
 
-                                // Left 3px status rail strictly for active speaking / reward row
                                 Rectangle {
                                     x: 0px; y: 0px; width: 3px; height: parent.height;
                                     background: item.status_kind == 1 ? Theme.accent

@@ -11,7 +11,7 @@ license = "MIT"
 tokio = { version = "1.54", features = ["full"] }
 tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
 futures-util = "0.3"
-reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "stream", "charset", "http2"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "form", "query", "stream", "charset", "http2"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 toml = "1.2"
@@ -20,6 +20,8 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 regex = "1.13"
 unicode-normalization = "0.1"
 rand = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
 uuid = { version = "1.29", features = ["v4"] }
 cpal = "0.18"
 ogg = "0.9"
